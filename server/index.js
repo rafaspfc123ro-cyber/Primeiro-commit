@@ -1,28 +1,54 @@
 import express from 'express'
 import cors from 'cors'
 import crypto from 'node:crypto'
-import os from 'node:os'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import db from './db.js'
+import {
+  parseMonetaryAmount,
+  inferCategoryFromMerchant,
+  getTodayDateString,
+  getLocalNetworkIp,
+} from './utils.js'
+
+// Carregamento de variáveis de ambiente nativo do Node.js
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const envPath = path.resolve(__dirname, '../.env')
+if (fs.existsSync(envPath) && typeof process.loadEnvFile === 'function') {
+  try {
+    process.loadEnvFile(envPath)
+  } catch (err) {
+    console.warn('Aviso ao carregar .env:', err.message)
+  }
+}
 
 const app = express()
 const PORT = process.env.PORT || 3001
+const API_SECRET_KEY = process.env.API_SECRET_KEY || 'finan_sec_applepay_2026_x9k2p'
 
 app.use(cors())
 app.use(express.json())
 
-// Obter endereço IPv4 da rede local para acesso móvel
-function getLocalNetworkIp() {
-  const nets = os.networkInterfaces()
-  for (const name of Object.keys(nets)) {
-    const interfaces = nets[name]
-    if (!interfaces) continue
-    for (const net of interfaces) {
-      if (net.family === 'IPv4' && !net.internal) {
-        return net.address
-      }
-    }
+// Middleware de autenticação simples por cabeçalho x-api-key para o iPhone
+function requireApiKey(req, res, next) {
+  const providedKey = req.headers['x-api-key'] || req.query.apiKey || req.query['x-api-key']
+
+  if (!providedKey) {
+    return res.status(401).json({
+      error: 'Não autorizado: cabeçalho x-api-key não fornecido.',
+      hint: 'Configure o Header "x-api-key" com sua chave secreta no app Atalhos do iPhone.',
+    })
   }
-  return 'localhost'
+
+  if (providedKey !== API_SECRET_KEY) {
+    return res.status(403).json({
+      error: 'Acesso negado: chave x-api-key inválida.',
+      hint: 'Verifique se a chave no iPhone confere com a variável API_SECRET_KEY no .env do servidor.',
+    })
+  }
+
+  next()
 }
 
 // Endpoint de informações de rede (para QR Code e celular)
@@ -34,6 +60,95 @@ app.get('/api/network-info', (req, res) => {
     url: `http://${ip}:5173`,
   })
 })
+
+// --- WEBHOOK / ENDPOINT DO APPLE PAY (ATALHOS DO IPHONE) ---
+app.post('/api/gastos', requireApiKey, (req, res) => {
+  try {
+    const { valor, amount, local, comerciante, merchant, cartao, card, categoria, category } = req.body
+
+    const rawAmount = valor !== undefined ? valor : amount
+    const parsedAmount = parseMonetaryAmount(rawAmount)
+
+    if (parsedAmount === null) {
+      return res.status(400).json({
+        error: 'Valor inválido ou ausente.',
+        hint: 'Envie um campo "valor" numérico ou texto (ex.: 45.90, "45,90" ou "R$ 45,90").',
+        received: req.body,
+      })
+    }
+
+    const rawLocal = (local || comerciante || merchant || '').trim()
+    const cleanLocal = rawLocal || 'Compra Apple Pay'
+    const cleanCartao = (cartao || card || '').trim()
+
+    // Monta descrição limpa com o cartão quando disponível
+    const description = cleanCartao ? `${cleanLocal} • ${cleanCartao}` : cleanLocal
+
+    // Deduz categoria inteligente se não tiver sido especificada
+    const finalCategory = (categoria || category || '').trim() || inferCategoryFromMerchant(cleanLocal)
+
+    const date = getTodayDateString()
+    const id = crypto.randomUUID()
+
+    const stmt = db.prepare(`
+      INSERT INTO transactions (id, description, amount, type, category, date)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `)
+
+    stmt.run(id, description, parsedAmount, 'despesa', finalCategory, date)
+
+    // Sincroniza cartão na tabela mobile_wallet se ainda não estiver cadastrado
+    if (cleanCartao) {
+      try {
+        const existingWallet = db.prepare('SELECT id FROM mobile_wallet WHERE wallet_name = ?').get(cleanCartao)
+        if (!existingWallet) {
+          const walId = 'wal_' + crypto.randomUUID().slice(0, 8)
+          db.prepare(`
+            INSERT INTO mobile_wallet (id, wallet_name, wallet_type, card_last_digits, holder_name, balance, is_connected)
+            VALUES (?, ?, 'apple_pay', 'NFC', 'Apple Pay', 0, 1)
+          `).run(walId, cleanCartao)
+        }
+      } catch (walErr) {
+        // Silencioso para não interromper a transação
+      }
+    }
+
+    console.log(`💳 [Apple Pay] Novo gasto registrado: "${description}" - R$ ${parsedAmount.toFixed(2)} [${finalCategory}]`)
+
+    res.status(201).json({
+      success: true,
+      message: 'Gasto registrado com sucesso pelo Apple Pay!',
+      transaction: {
+        id,
+        description,
+        amount: parsedAmount,
+        type: 'despesa',
+        category: finalCategory,
+        date,
+        source: 'apple_pay',
+      },
+    })
+  } catch (error) {
+    console.error('Erro ao processar gasto do Apple Pay:', error)
+    res.status(500).json({ error: 'Erro interno ao processar gasto do Apple Pay' })
+  }
+})
+
+// Rota GET de documentação / health check para validação rápida no navegador ou atalho
+app.get('/api/gastos', (req, res) => {
+  res.json({
+    status: 'online',
+    endpoint: 'POST /api/gastos',
+    description: 'Endpoint para integração com Apple Pay e app Atalhos do iPhone',
+    auth: 'Header x-api-key obrigatório',
+    examplePayload: {
+      valor: 'R$ 45,90',
+      local: 'Starbucks',
+      cartao: 'Nubank Apple Pay',
+    },
+  })
+})
+
 
 // Listar todas as transações
 app.get('/api/transactions', (req, res) => {
@@ -411,8 +526,23 @@ app.delete('/api/wallet/:id', (req, res) => {
   }
 })
 
+// Servir arquivos estáticos do frontend (produção / build unificado)
+const distPath = path.resolve(__dirname, '../dist')
+if (fs.existsSync(distPath)) {
+  app.use(express.static(distPath))
+  // Fallback SPA para o Vue Router em rotas não-API
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api')) return next()
+    res.sendFile(path.join(distPath, 'index.html'))
+  })
+}
+
 app.listen(PORT, () => {
   const localIp = getLocalNetworkIp()
   console.log(`🚀 Servidor backend rodando em http://localhost:${PORT}`)
   console.log(`📱 Acesso na rede local: http://${localIp}:${PORT}`)
 })
+
+export { app }
+
+

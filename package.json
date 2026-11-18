@@ -8,10 +8,12 @@
     "dev:client": "vite",
     "dev:server": "node server/index.js",
     "server": "node server/index.js",
+    "start": "node server/index.js",
     "build": "run-p type-check \"build-only {@}\" --",
     "preview": "vite preview",
     "build-only": "vite build",
     "type-check": "vue-tsc --build",
+    "test:webhook": "node scripts/test-webhook.js",
     "format": "prettier --write --experimental-cli src/"
   },
   "dependencies": {

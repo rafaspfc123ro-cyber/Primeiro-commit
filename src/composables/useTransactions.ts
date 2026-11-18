@@ -171,10 +171,38 @@ async function fetchBudgets() {
   }
 }
 
+// Sincronização periódica suave em segundo plano para refletir novos gastos (Apple Pay / atalhos)
+let autoSyncTimer: ReturnType<typeof setInterval> | null = null
+
+function setupAutoSync() {
+  if (typeof window === 'undefined') return
+
+  // Recarrega dados silenciosamente quando o usuário volta para a aba do navegador
+  window.addEventListener('focus', () => {
+    fetchTransactions()
+  })
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      fetchTransactions()
+    }
+  })
+
+  // Polling inteligente: atualiza a cada 6 segundos se a aba estiver visível
+  if (!autoSyncTimer) {
+    autoSyncTimer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        fetchTransactions()
+      }
+    }, 6000)
+  }
+}
+
 async function initData() {
   if (isInitialized) return
   isInitialized = true
   loadLocalCache()
+  setupAutoSync()
   isLoading.value = true
   error.value = null
   try {

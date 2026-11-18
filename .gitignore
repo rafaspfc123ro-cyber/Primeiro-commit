@@ -42,3 +42,9 @@ __screenshots__/
 *.sqlite
 server/*.sqlite
 
+# Environment variables
+.env
+.env.*
+!.env.example
+
+
