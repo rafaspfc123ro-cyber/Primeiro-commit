@@ -1,37 +1,63 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import {
-  ArrowUpRight,
-  ArrowDownRight,
   Search,
-  Calendar,
   Trash2,
   Inbox,
-  History,
+  ArrowUpRight,
+  ArrowDownRight,
   Download,
+  Edit3,
+  SlidersHorizontal,
 } from 'lucide-vue-next'
-import type { Transaction, TransactionType } from '../types/transaction'
+import type { Transaction, TransactionType, TransactionCategory } from '../types/transaction'
+import { CATEGORY_EMOJIS, CATEGORIES } from '../constants/categories'
 import { formatCurrency, formatDate, exportTransactionsToCSV } from '../utils/formatters'
+import { useTransactions } from '../composables/useTransactions'
+import ConfirmModal from './ConfirmModal.vue'
 
 const props = defineProps<{
   transactions: Transaction[]
+  isPrivate?: boolean
+  isLoading?: boolean
 }>()
 
 const emit = defineEmits<{
   (e: 'remove', id: string): void
 }>()
 
+const { openEditTransaction, dynamicCategories, categoryEmojisMap } = useTransactions()
+
 const filterType = ref<'todas' | TransactionType>('todas')
+const selectedCategory = ref<string>('todas')
+const periodFilter = ref<'todas' | 'mes_atual' | 'ultimos_30'>('todas')
 const searchQuery = ref('')
+const transactionToDelete = ref<string | null>(null)
 
 const filteredTransactions = computed(() => {
+  const now = new Date()
+  const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+  const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)
+
   return props.transactions.filter((item) => {
-    // Filtro por tipo
+    // Filtro por tipo (receita / despesa)
     if (filterType.value !== 'todas' && item.type !== filterType.value) {
       return false
     }
 
-    // Filtro por busca (descrição ou categoria)
+    // Filtro por categoria
+    if (selectedCategory.value !== 'todas' && item.category !== selectedCategory.value) {
+      return false
+    }
+
+    // Filtro por período
+    if (periodFilter.value === 'mes_atual') {
+      if (!item.date || !item.date.startsWith(currentMonthKey)) return false
+    } else if (periodFilter.value === 'ultimos_30') {
+      if (!item.date || new Date(item.date) < thirtyDaysAgo) return false
+    }
+
+    // Busca textual
     if (searchQuery.value.trim() !== '') {
       const q = searchQuery.value.toLowerCase()
       const matchDesc = item.description.toLowerCase().includes(q)
@@ -43,533 +69,632 @@ const filteredTransactions = computed(() => {
   })
 })
 
-function handleDelete(id: string) {
-  if (confirm('Tem certeza que deseja remover este lançamento?')) {
-    emit('remove', id)
+function requestDelete(id: string) {
+  transactionToDelete.value = id
+}
+
+function confirmDelete() {
+  if (transactionToDelete.value) {
+    emit('remove', transactionToDelete.value)
+    transactionToDelete.value = null
   }
 }
 
-function handleExportCSV() {
-  if (props.transactions.length === 0) {
-    alert('Nenhuma transação para exportar!')
-    return
-  }
-  exportTransactionsToCSV(props.transactions)
+function cancelDelete() {
+  transactionToDelete.value = null
+}
+
+function handleEdit(item: Transaction) {
+  openEditTransaction(item)
 }
 </script>
 
 <template>
-  <div class="list-card">
-    <!-- Cabeçalho da Lista -->
-    <div class="list-header">
-      <div class="title-area">
-        <div class="header-icon-badge">
-          <History :size="20" />
+  <div class="mobile-list-container">
+    <!-- List Controls: Header, Filters & Search -->
+    <div class="list-controls-card">
+      <div class="controls-top">
+        <div class="section-title-wrap">
+          <h3>Histórico de Lançamentos</h3>
+          <span class="count-pill">{{ filteredTransactions.length }}</span>
         </div>
-        <div>
-          <div class="title-with-badge">
-            <h3 class="list-title">Histórico de Transações</h3>
-            <span class="count-badge">{{ filteredTransactions.length }}</span>
-          </div>
-          <span class="subtitle">Acompanhe todos os seus registros detalhados</span>
-        </div>
-      </div>
 
-      <!-- Ações do Cabeçalho: Exportar + Filtros -->
-      <div class="header-actions">
         <button
           type="button"
-          class="export-btn"
-          title="Exportar dados para planilha Excel / CSV"
-          @click="handleExportCSV"
+          class="export-mini-btn"
+          title="Exportar CSV"
+          @click="exportTransactionsToCSV(filteredTransactions)"
         >
-          <Download :size="15" />
-          <span>CSV</span>
+          <Download :size="14" />
+          <span>Exportar</span>
         </button>
+      </div>
 
-        <div class="filter-pills">
-          <button
-            type="button"
-            :class="{ active: filterType === 'todas' }"
-            @click="filterType = 'todas'"
-          >
-            Todas
-          </button>
-          <button
-            type="button"
-            :class="{ active: filterType === 'receita' }"
-            @click="filterType = 'receita'"
-          >
-            Receitas
-          </button>
-          <button
-            type="button"
-            :class="{ active: filterType === 'despesa' }"
-            @click="filterType = 'despesa'"
-          >
-            Despesas
-          </button>
-        </div>
+      <!-- Search Bar -->
+      <div class="mobile-search-bar">
+        <Search :size="16" class="search-icon" />
+        <input
+          v-model="searchQuery"
+          type="text"
+          placeholder="Buscar compras ou categorias..."
+          class="search-input"
+        />
+        <button
+          v-if="searchQuery"
+          class="clear-btn"
+          @click="searchQuery = ''"
+        >
+          ✕
+        </button>
+      </div>
+
+      <!-- Filter Pills (Tipo) -->
+      <div class="filter-chips">
+        <button
+          class="filter-chip"
+          :class="{ active: filterType === 'todas' }"
+          @click="filterType = 'todas'"
+        >
+          Todas
+        </button>
+        <button
+          class="filter-chip income"
+          :class="{ active: filterType === 'receita' }"
+          @click="filterType = 'receita'"
+        >
+          <ArrowUpRight :size="13" />
+          Entradas
+        </button>
+        <button
+          class="filter-chip expense"
+          :class="{ active: filterType === 'despesa' }"
+          @click="filterType = 'despesa'"
+        >
+          <ArrowDownRight :size="13" />
+          Saídas
+        </button>
+      </div>
+
+      <!-- Quick Period Chips -->
+      <div class="period-chips">
+        <button
+          class="period-chip"
+          :class="{ active: periodFilter === 'todas' }"
+          @click="periodFilter = 'todas'"
+        >
+          Todo o Histórico
+        </button>
+        <button
+          class="period-chip"
+          :class="{ active: periodFilter === 'mes_atual' }"
+          @click="periodFilter = 'mes_atual'"
+        >
+          Este Mês
+        </button>
+        <button
+          class="period-chip"
+          :class="{ active: periodFilter === 'ultimos_30' }"
+          @click="periodFilter = 'ultimos_30'"
+        >
+          Últimos 30 Dias
+        </button>
+      </div>
+
+      <!-- Categories Scrollable Chips -->
+      <div class="categories-scroll-wrap">
+        <button
+          class="category-chip"
+          :class="{ active: selectedCategory === 'todas' }"
+          @click="selectedCategory = 'todas'"
+        >
+          ✨ Todas
+        </button>
+        <button
+          v-for="cat in dynamicCategories"
+          :key="cat.label"
+          class="category-chip"
+          :class="{ active: selectedCategory === cat.label }"
+          @click="selectedCategory = cat.label"
+        >
+          <span>{{ cat.emoji }}</span>
+          <span>{{ cat.label }}</span>
+        </button>
       </div>
     </div>
 
-    <!-- Campo de Busca Moderno com Ícone -->
-    <div class="search-container">
-      <Search :size="17" class="search-icon" />
-      <input
-        v-model="searchQuery"
-        type="text"
-        placeholder="Buscar por descrição ou categoria..."
-      />
-      <button
-        v-if="searchQuery"
-        class="clear-search-btn"
-        title="Limpar pesquisa"
-        @click="searchQuery = ''"
-      >
-        ✕
-      </button>
+    <!-- Loading State -->
+    <div v-if="isLoading" class="loading-state">
+      <div class="spinner"></div>
+      <p>Carregando movimentações...</p>
     </div>
 
-    <!-- Lista de Itens com Transição Fluida -->
-    <div v-if="filteredTransactions.length === 0" class="empty-state">
+    <!-- Empty State -->
+    <div v-else-if="filteredTransactions.length === 0" class="empty-state">
       <div class="empty-icon-wrap">
-        <Inbox :size="36" />
+        <Inbox :size="32" />
       </div>
-      <h4>Nenhuma transação encontrada</h4>
-      <p>Cadastre uma nova receita ou despesa no formulário ao lado para começar.</p>
+      <h4>Nenhuma movimentação encontrada</h4>
+      <p>Ajuste os filtros de busca ou cadastre uma nova movimentação.</p>
     </div>
 
-    <TransitionGroup
-      v-else
-      name="tx-item"
-      tag="ul"
-      class="transactions-list"
-    >
-      <li
+    <!-- Transaction List Items Estilo Nubank -->
+    <div v-else class="transactions-feed">
+      <div
         v-for="item in filteredTransactions"
         :key="item.id"
-        class="transaction-item"
-        :class="item.type"
+        class="transaction-row"
       >
-        <div class="item-left">
-          <div class="item-icon-wrapper" :class="item.type">
-            <component
-              :is="item.type === 'receita' ? ArrowUpRight : ArrowDownRight"
-              :size="18"
-              :stroke-width="2.4"
-            />
-          </div>
+        <!-- Category Avatar / Emoji -->
+        <div class="item-avatar" :class="item.type">
+          <span>{{ categoryEmojisMap[item.category] || '💸' }}</span>
+        </div>
 
-          <div class="item-info">
-            <span class="item-description">{{ item.description }}</span>
-            <div class="item-details">
-              <span class="category-pill">{{ item.category }}</span>
-              <span class="item-date">
-                <Calendar :size="12" class="date-icon" />
-                {{ formatDate(item.date) }}
-              </span>
-            </div>
+        <!-- Info -->
+        <div class="item-details" @click="handleEdit(item)">
+          <span class="item-title">{{ item.description }}</span>
+          <div class="item-sub">
+            <span class="category-tag">{{ item.category }}</span>
+            <span class="dot-separator">•</span>
+            <span class="item-date">{{ formatDate(item.date) }}</span>
           </div>
         </div>
 
+        <!-- Amount and Actions -->
         <div class="item-right">
-          <div class="amount-container">
-            <span class="item-amount" :class="item.type">
-              {{ item.type === 'receita' ? '+' : '-' }} {{ formatCurrency(item.amount) }}
-            </span>
+          <span class="item-amount" :class="item.type">
+            {{ isPrivate ? '••••' : (item.type === 'receita' ? '+' : '-') + formatCurrency(item.amount) }}
+          </span>
+          <div class="item-actions">
+            <button
+              class="action-item-btn edit"
+              title="Editar"
+              @click.stop="handleEdit(item)"
+            >
+              <Edit3 :size="14" />
+            </button>
+            <button
+              class="action-item-btn delete"
+              title="Excluir"
+              @click.stop="requestDelete(item.id)"
+            >
+              <Trash2 :size="14" />
+            </button>
           </div>
-
-          <button
-            class="delete-btn"
-            title="Remover transação"
-            @click="handleDelete(item.id)"
-          >
-            <Trash2 :size="16" />
-          </button>
         </div>
-      </li>
-    </TransitionGroup>
+      </div>
+    </div>
+
+    <!-- Modal de Confirmação de Exclusão Moderno -->
+    <ConfirmModal
+      v-if="transactionToDelete"
+      title="Excluir Lançamento?"
+      message="Esta movimentação será removida permanentemente do seu histórico financeiro."
+      confirm-text="Excluir"
+      cancel-text="Cancelar"
+      :is-danger="true"
+      @confirm="confirmDelete"
+      @cancel="cancelDelete"
+    />
   </div>
 </template>
 
 <style scoped>
-.list-card {
-  background: #ffffff;
-  border-radius: 16px;
-  padding: 1.6rem;
-  box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.05), 0 2px 6px -1px rgba(15, 23, 42, 0.02);
-  border: 1px solid rgba(226, 232, 240, 0.8);
+.mobile-list-container {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
 }
 
-.list-header {
+.list-controls-card {
+  background: #1c1c1e;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 20px;
+  padding: 1.1rem;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1.25rem;
-  margin-bottom: 1.25rem;
-}
-
-.title-area {
-  display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 0.85rem;
 }
 
-.header-icon-badge {
+.controls-top {
   display: flex;
   align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: linear-gradient(135deg, #f1f5f9, #e2e8f0);
-  color: #334155;
+  justify-content: space-between;
 }
 
-.title-with-badge {
+.section-title-wrap {
   display: flex;
   align-items: center;
   gap: 0.5rem;
 }
 
-.list-title {
-  font-size: 1.15rem;
+.section-title-wrap h3 {
+  font-size: 1.05rem;
   font-weight: 700;
-  color: #0f172a;
-  letter-spacing: -0.01em;
+  color: #ffffff;
   margin: 0;
 }
 
-.count-badge {
-  background: #e0e7ff;
-  color: #4338ca;
+.count-pill {
+  background: rgba(130, 10, 209, 0.25);
+  color: #c084fc;
   font-size: 0.72rem;
   font-weight: 700;
   padding: 0.15rem 0.55rem;
-  border-radius: 9999px;
+  border-radius: 999px;
 }
 
-.subtitle {
-  font-size: 0.78rem;
-  color: #64748b;
-}
-
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-}
-
-.export-btn {
+.export-mini-btn {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  background: #f8fafc;
-  border: 1px solid #cbd5e1;
-  color: #475569;
-  padding: 0.45rem 0.75rem;
-  border-radius: 9px;
-  font-size: 0.8rem;
+  background: #242426;
+  color: #ffffff;
+  padding: 0.4rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
   font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all 0.2s;
 }
 
-.export-btn:hover {
-  background: #f1f5f9;
-  color: #0f172a;
-  border-color: #94a3b8;
+.export-mini-btn:hover {
+  background: #2e2e32;
 }
 
-.filter-pills {
-  display: flex;
-  gap: 0.25rem;
-  background: #f1f5f9;
-  padding: 0.25rem;
-  border-radius: 10px;
-}
-
-.filter-pills button {
-  background: transparent;
-  border: none;
-  padding: 0.4rem 0.85rem;
-  border-radius: 8px;
-  font-size: 0.82rem;
-  font-weight: 600;
-  color: #64748b;
-  cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.filter-pills button:hover:not(.active) {
-  color: #1e293b;
-}
-
-.filter-pills button.active {
-  background: #ffffff;
-  color: #0f172a;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
-}
-
-/* Campo de busca moderno */
-.search-container {
-  position: relative;
+/* Search Bar */
+.mobile-search-bar {
+  background: #242426;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 14px;
+  padding: 0.65rem 0.95rem;
   display: flex;
   align-items: center;
-  margin-bottom: 1.25rem;
+  gap: 0.6rem;
 }
 
 .search-icon {
-  position: absolute;
-  left: 0.85rem;
-  color: #94a3b8;
-  pointer-events: none;
+  color: #8c8c8e;
+  flex-shrink: 0;
 }
 
-.search-container input {
-  width: 100%;
-  padding: 0.72rem 2.2rem 0.72rem 2.5rem;
-  border: 1px solid #cbd5e1;
-  border-radius: 11px;
-  font-size: 0.9rem;
-  color: #0f172a;
-  outline: none;
-  transition: all 0.2s ease;
-  box-sizing: border-box;
-  background: #f8fafc;
-}
-
-.search-container input:focus {
-  background: #ffffff;
-  border-color: #6366f1;
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
-}
-
-.clear-search-btn {
-  position: absolute;
-  right: 0.75rem;
+.search-input {
   background: transparent;
   border: none;
-  color: #94a3b8;
-  cursor: pointer;
-  font-size: 0.85rem;
+  outline: none;
+  font-size: 0.88rem;
+  color: #ffffff;
+  width: 100%;
+}
+
+.search-input::placeholder {
+  color: #646468;
+}
+
+.clear-btn {
+  color: #8c8c8e;
+  font-size: 0.75rem;
   padding: 0.2rem;
 }
 
-.clear-search-btn:hover {
-  color: #475569;
-}
-
-/* Lista de Itens */
-.transactions-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  max-height: 520px;
-  overflow-y: auto;
-  padding-right: 0.25rem;
-}
-
-.transaction-item {
+/* Filter Chips Estilo Nubank */
+.filter-chips {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 0.9rem 1.1rem;
-  border-radius: 12px;
-  border: 1px solid #f1f5f9;
-  background: #ffffff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  gap: 0.5rem;
+  overflow-x: auto;
 }
 
-.transaction-item:hover {
-  background: #f8fafc;
-  border-color: #cbd5e1;
-  transform: translateX(2px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
-}
-
-.item-left {
-  display: flex;
+.filter-chip {
+  display: inline-flex;
   align-items: center;
-  gap: 0.9rem;
-}
-
-.item-icon-wrapper {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: transform 0.2s;
-}
-
-.transaction-item:hover .item-icon-wrapper {
-  transform: scale(1.08);
-}
-
-.item-icon-wrapper.receita {
-  background: #ecfdf5;
-  color: #059669;
-}
-
-.item-icon-wrapper.despesa {
-  background: #fff1f2;
-  color: #e11d48;
-}
-
-.item-info {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.item-description {
-  font-size: 0.95rem;
+  gap: 0.35rem;
+  background: #242426;
+  color: #8c8c8e;
+  padding: 0.45rem 0.85rem;
+  border-radius: 999px;
+  font-size: 0.76rem;
   font-weight: 600;
-  color: #0f172a;
+  white-space: nowrap;
+  border: 1px solid transparent;
+  transition: all 0.2s;
 }
 
-.item-details {
+.filter-chip:hover {
+  background: #2e2e32;
+  color: #ffffff;
+}
+
+.filter-chip.active {
+  background: #6366f1;
+  color: #ffffff;
+  box-shadow: 0 2px 10px rgba(99, 102, 241, 0.4);
+}
+
+.filter-chip.income.active {
+  background: #059669;
+  color: #ffffff;
+}
+
+.filter-chip.expense.active {
+  background: #e11d48;
+  color: #ffffff;
+}
+
+/* Quick Period Chips */
+.period-chips {
   display: flex;
   align-items: center;
+  gap: 0.4rem;
+  overflow-x: auto;
+}
+
+.period-chip {
+  background: transparent;
+  color: #71717a;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 0.3rem 0.65rem;
+  border-radius: 8px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.period-chip:hover {
+  color: #d4d4d8;
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.period-chip.active {
+  background: rgba(99, 102, 241, 0.15);
+  color: #a5b4fc;
+  border-color: rgba(99, 102, 241, 0.4);
+}
+
+/* Categories Scrollable Bar */
+.categories-scroll-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  overflow-x: auto;
+  padding-bottom: 0.2rem;
+}
+
+.categories-scroll-wrap::-webkit-scrollbar {
+  height: 4px;
+}
+
+.categories-scroll-wrap::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+}
+
+.category-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  background: #171719;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  color: #a1a1aa;
+  padding: 0.35rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.category-chip:hover {
+  background: #242426;
+  color: #ffffff;
+}
+
+.category-chip.active {
+  background: #27272a;
+  color: #ffffff;
+  border-color: #818cf8;
+}
+
+/* Feed */
+.transactions-feed {
+  display: flex;
+  flex-direction: column;
   gap: 0.65rem;
 }
 
-.category-pill {
-  font-size: 0.73rem;
-  padding: 0.18rem 0.55rem;
-  background: #f1f5f9;
-  color: #475569;
-  border-radius: 9999px;
+.transaction-row {
+  background: #1c1c1e;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 18px;
+  padding: 0.85rem 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  transition: transform 0.15s ease, background-color 0.2s ease;
+}
+
+.transaction-row:active {
+  background: #242426;
+  transform: scale(0.985);
+}
+
+.item-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.35rem;
+  flex-shrink: 0;
+  background: #242426;
+}
+
+.item-avatar.receita {
+  background: rgba(16, 185, 129, 0.15);
+}
+
+.item-avatar.despesa {
+  background: rgba(244, 63, 94, 0.15);
+}
+
+.item-details {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.item-title {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.item-sub {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.72rem;
+  color: #8c8c8e;
+}
+
+.category-tag {
+  color: #a0a0a5;
   font-weight: 500;
-  border: 1px solid #e2e8f0;
+}
+
+.dot-separator {
+  color: #555558;
 }
 
 .item-date {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  font-size: 0.75rem;
-  color: #94a3b8;
-}
-
-.date-icon {
-  color: #94a3b8;
+  color: #8c8c8e;
 }
 
 .item-right {
   display: flex;
   align-items: center;
-  gap: 1rem;
-}
-
-.amount-container {
-  text-align: right;
+  gap: 0.65rem;
+  flex-shrink: 0;
 }
 
 .item-amount {
-  font-size: 1.05rem;
+  font-size: 0.92rem;
   font-weight: 700;
-  font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
 }
 
 .item-amount.receita {
-  color: #059669;
+  color: #34d399;
 }
 
 .item-amount.despesa {
-  color: #e11d48;
+  color: #ffffff;
 }
 
-.delete-btn {
+.item-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.action-item-btn {
   background: transparent;
   border: none;
-  cursor: pointer;
+  color: #8c8c8e;
   padding: 0.45rem;
-  color: #94a3b8;
-  border-radius: 8px;
+  border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  cursor: pointer;
+  transition: all 0.2s;
 }
 
-.delete-btn:hover {
-  color: #e11d48;
-  background: #fee2e2;
-  transform: scale(1.1);
+.action-item-btn.edit:hover {
+  color: #818cf8;
+  background: rgba(99, 102, 241, 0.15);
 }
 
-/* Empty State */
+.action-item-btn.delete:hover {
+  color: #f43f5e;
+  background: rgba(244, 63, 94, 0.15);
+}
+
+.delete-item-btn {
+  color: #8c8c8e;
+  padding: 0.45rem;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+}
+
+.delete-item-btn:hover {
+  color: #f43f5e;
+  background: rgba(244, 63, 94, 0.14);
+}
+
+/* Loading & Empty States */
+.loading-state,
 .empty-state {
   text-align: center;
-  padding: 3.5rem 1.5rem;
-  border: 2px dashed #e2e8f0;
-  border-radius: 14px;
-  background: #f8fafc;
-  margin: 1rem 0;
+  padding: 2.5rem 1.5rem;
+  background: #1c1c1e;
+  border-radius: 20px;
+  border: 1px dashed rgba(255, 255, 255, 0.08);
+}
+
+.spinner {
+  width: 28px;
+  height: 28px;
+  border: 3px solid rgba(99, 102, 241, 0.2);
+  border-top-color: #6366f1;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  margin: 0 auto 0.75rem;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.loading-state p {
+  font-size: 0.85rem;
+  color: #8c8c8e;
 }
 
 .empty-icon-wrap {
-  display: inline-flex;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #242426;
+  color: #8c8c8e;
+  display: flex;
   align-items: center;
   justify-content: center;
-  width: 64px;
-  height: 64px;
-  background: #e2e8f0;
-  color: #64748b;
-  border-radius: 50%;
-  margin-bottom: 1rem;
+  margin: 0 auto 1rem;
 }
 
 .empty-state h4 {
-  font-size: 1.05rem;
-  font-weight: 600;
-  color: #334155;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #ffffff;
   margin-bottom: 0.35rem;
 }
 
 .empty-state p {
-  font-size: 0.85rem;
-  color: #94a3b8;
-  max-width: 320px;
+  font-size: 0.8rem;
+  color: #8c8c8e;
+  max-width: 260px;
   margin: 0 auto;
-}
-
-/* ========================================================
-   ANIMAÇÕES MODERNAS DE TRANSIÇÃO (ENTRADA / SAÍDA / MOVIMENTO)
-   ======================================================== */
-.tx-item-move {
-  transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-.tx-item-enter-active {
-  transition: all 0.5s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.tx-item-leave-active {
-  transition: all 0.35s cubic-bezier(0.4, 0, 1, 1);
-  position: absolute;
-  width: calc(100% - 0.25rem);
-}
-
-.tx-item-enter-from {
-  opacity: 0;
-  transform: translateY(-20px) scale(0.96);
-  background: #e0f2fe !important;
-}
-
-.tx-item-leave-to {
-  opacity: 0;
-  transform: translateX(40px) scale(0.95);
 }
 </style>

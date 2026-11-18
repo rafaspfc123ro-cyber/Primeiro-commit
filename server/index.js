@@ -1,6 +1,7 @@
 import express from 'express'
 import cors from 'cors'
 import crypto from 'node:crypto'
+import os from 'node:os'
 import db from './db.js'
 
 const app = express()
@@ -8,6 +9,31 @@ const PORT = process.env.PORT || 3001
 
 app.use(cors())
 app.use(express.json())
+
+// Obter endereço IPv4 da rede local para acesso móvel
+function getLocalNetworkIp() {
+  const nets = os.networkInterfaces()
+  for (const name of Object.keys(nets)) {
+    const interfaces = nets[name]
+    if (!interfaces) continue
+    for (const net of interfaces) {
+      if (net.family === 'IPv4' && !net.internal) {
+        return net.address
+      }
+    }
+  }
+  return 'localhost'
+}
+
+// Endpoint de informações de rede (para QR Code e celular)
+app.get('/api/network-info', (req, res) => {
+  const ip = getLocalNetworkIp()
+  res.json({
+    ip,
+    port: 5173,
+    url: `http://${ip}:5173`,
+  })
+})
 
 // Listar todas as transações
 app.get('/api/transactions', (req, res) => {
@@ -21,7 +47,7 @@ app.get('/api/transactions', (req, res) => {
   }
 })
 
-// Criar nova transação
+// Criar nova transação com validações robustas
 app.post('/api/transactions', (req, res) => {
   try {
     const { description, amount, type, category, date } = req.body
@@ -30,18 +56,27 @@ app.post('/api/transactions', (req, res) => {
       return res.status(400).json({ error: 'Todos os campos são obrigatórios' })
     }
 
+    const numericAmount = Number(amount)
+    if (isNaN(numericAmount) || numericAmount <= 0) {
+      return res.status(400).json({ error: 'O valor deve ser um número positivo maior que zero' })
+    }
+
+    if (type !== 'receita' && type !== 'despesa') {
+      return res.status(400).json({ error: 'Tipo inválido. Deve ser receita ou despesa' })
+    }
+
     const id = crypto.randomUUID()
     const stmt = db.prepare(`
       INSERT INTO transactions (id, description, amount, type, category, date)
       VALUES (?, ?, ?, ?, ?, ?)
     `)
 
-    stmt.run(id, description, Number(amount), type, category, date)
+    stmt.run(id, description.trim(), numericAmount, type, category, date)
 
     const newTransaction = {
       id,
-      description,
-      amount: Number(amount),
+      description: description.trim(),
+      amount: numericAmount,
       type,
       category,
       date,
@@ -54,12 +89,61 @@ app.post('/api/transactions', (req, res) => {
   }
 })
 
+// Atualizar transação existente com validação robusta
+app.put('/api/transactions/:id', (req, res) => {
+  try {
+    const { id } = req.params
+    const { description, amount, type, category, date } = req.body
+
+    if (!description || amount === undefined || !type || !category || !date) {
+      return res.status(400).json({ error: 'Todos os campos são obrigatórios' })
+    }
+
+    const numericAmount = Number(amount)
+    if (isNaN(numericAmount) || numericAmount <= 0) {
+      return res.status(400).json({ error: 'O valor deve ser um número positivo maior que zero' })
+    }
+
+    if (type !== 'receita' && type !== 'despesa') {
+      return res.status(400).json({ error: 'Tipo inválido. Deve ser receita ou despesa' })
+    }
+
+    const stmt = db.prepare(`
+      UPDATE transactions
+      SET description = ?, amount = ?, type = ?, category = ?, date = ?
+      WHERE id = ?
+    `)
+
+    const result = stmt.run(description.trim(), numericAmount, type, category, date, id)
+    if (result.changes === 0) {
+      return res.status(404).json({ error: 'Transação não encontrada' })
+    }
+
+    const updated = {
+      id,
+      description: description.trim(),
+      amount: numericAmount,
+      type,
+      category,
+      date,
+    }
+
+    res.json(updated)
+  } catch (error) {
+    console.error('Erro ao atualizar transação:', error)
+    res.status(500).json({ error: 'Erro interno ao atualizar transação' })
+  }
+})
+
 // Deletar uma transação específica
 app.delete('/api/transactions/:id', (req, res) => {
   try {
     const { id } = req.params
     const stmt = db.prepare('DELETE FROM transactions WHERE id = ?')
-    stmt.run(id)
+    const result = stmt.run(id)
+    if (result.changes === 0) {
+      return res.status(404).json({ error: 'Transação não encontrada' })
+    }
     res.json({ message: 'Transação removida com sucesso' })
   } catch (error) {
     console.error('Erro ao excluir transação:', error)
@@ -78,6 +162,257 @@ app.delete('/api/transactions', (req, res) => {
   }
 })
 
+// --- ROTAS DE ORÇAMENTO (BUDGETS) ---
+
+// Listar todos os orçamentos por categoria
+app.get('/api/budgets', (req, res) => {
+  try {
+    const stmt = db.prepare('SELECT category, amount FROM category_budgets')
+    const budgets = stmt.all()
+    res.json(budgets)
+  } catch (error) {
+    console.error('Erro ao buscar orçamentos:', error)
+    res.status(500).json({ error: 'Erro interno ao buscar orçamentos' })
+  }
+})
+
+// Atualizar ou inserir orçamento de uma categoria específica
+app.put('/api/budgets/:category', (req, res) => {
+  try {
+    const { category } = req.params
+    const { amount } = req.body
+
+    const numericAmount = Number(amount)
+    if (isNaN(numericAmount) || numericAmount < 0) {
+      return res.status(400).json({ error: 'Valor do orçamento inválido' })
+    }
+
+    const stmt = db.prepare(`
+      INSERT INTO category_budgets (category, amount)
+      VALUES (?, ?)
+      ON CONFLICT(category) DO UPDATE SET amount = excluded.amount
+    `)
+
+    stmt.run(category, numericAmount)
+    res.json({ category, amount: numericAmount })
+  } catch (error) {
+    console.error('Erro ao salvar orçamento:', error)
+    res.status(500).json({ error: 'Erro interno ao salvar orçamento' })
+  }
+})
+
+// Atualizar múltiplos orçamentos em lote
+app.put('/api/budgets', (req, res) => {
+  try {
+    const { budgets } = req.body
+    if (!Array.isArray(budgets)) {
+      return res.status(400).json({ error: 'Formato inválido. Esperado array de orçamentos' })
+    }
+
+    const stmt = db.prepare(`
+      INSERT INTO category_budgets (category, amount)
+      VALUES (?, ?)
+      ON CONFLICT(category) DO UPDATE SET amount = excluded.amount
+    `)
+
+    for (const b of budgets) {
+      const val = Number(b.amount)
+      if (!isNaN(val) && val >= 0) {
+        stmt.run(b.category, val)
+      }
+    }
+
+    const allBudgets = db.prepare('SELECT category, amount FROM category_budgets').all()
+    res.json(allBudgets)
+  } catch (error) {
+    console.error('Erro ao salvar lista de orçamentos:', error)
+    res.status(500).json({ error: 'Erro interno ao salvar orçamentos' })
+  }
+})
+
+// --- ROTAS DINÂMICAS DE CATEGORIAS E METAS ---
+
+// Listar todas as categorias com seus emojis, orçamentos padrão e cores
+app.get('/api/categories', (req, res) => {
+  try {
+    const stmt = db.prepare('SELECT id, label, emoji, default_type as defaultType, default_budget as defaultBudget, color FROM categories ORDER BY created_at ASC')
+    const categories = stmt.all()
+    res.json(categories)
+  } catch (error) {
+    console.error('Erro ao buscar categorias:', error)
+    res.status(500).json({ error: 'Erro interno ao buscar categorias' })
+  }
+})
+
+// Criar nova meta / categoria dinamicamente
+app.post('/api/categories', (req, res) => {
+  try {
+    const { label, emoji, defaultType = 'despesa', defaultBudget = 0, color = '#6366f1' } = req.body
+    if (!label || !label.trim()) {
+      return res.status(400).json({ error: 'O nome da meta/categoria é obrigatório' })
+    }
+
+    const trimmedLabel = label.trim()
+    const cleanEmoji = (emoji && emoji.trim()) || '🎯'
+    const numBudget = Number(defaultBudget) || 0
+    const id = 'cat_' + crypto.randomUUID().slice(0, 8)
+
+    // Insere ou atualiza na tabela categories
+    const stmtCat = db.prepare(`
+      INSERT INTO categories (id, label, emoji, default_type, default_budget, color)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(label) DO UPDATE SET
+        emoji = excluded.emoji,
+        default_budget = excluded.default_budget,
+        color = excluded.color
+    `)
+    stmtCat.run(id, trimmedLabel, cleanEmoji, defaultType, numBudget, color)
+
+    // Se for do tipo despesa, cadastra automaticamente na tabela de orçamentos também
+    if (defaultType === 'despesa') {
+      const stmtBudget = db.prepare(`
+        INSERT INTO category_budgets (category, amount)
+        VALUES (?, ?)
+        ON CONFLICT(category) DO UPDATE SET amount = excluded.amount
+      `)
+      stmtBudget.run(trimmedLabel, numBudget)
+    }
+
+    res.status(201).json({
+      id,
+      label: trimmedLabel,
+      emoji: cleanEmoji,
+      defaultType,
+      defaultBudget: numBudget,
+      color,
+    })
+  } catch (error) {
+    console.error('Erro ao criar categoria/meta:', error)
+    res.status(500).json({ error: 'Erro ao criar categoria/meta' })
+  }
+})
+
+// Editar meta/categoria (renomear, alterar emoji, cor, orçamento)
+app.put('/api/categories/:label', (req, res) => {
+  try {
+    const oldLabel = decodeURIComponent(req.params.label)
+    const { label, emoji, defaultBudget, color } = req.body
+
+    const newLabel = (label && label.trim()) || oldLabel
+    const newEmoji = (emoji && emoji.trim()) || '🎯'
+    const newBudget = Number(defaultBudget) || 0
+    const newColor = color || '#6366f1'
+
+    // 1. Atualizar categoria
+    const stmtCat = db.prepare(`
+      UPDATE categories
+      SET label = ?, emoji = ?, default_budget = ?, color = ?
+      WHERE label = ?
+    `)
+    const resCat = stmtCat.run(newLabel, newEmoji, newBudget, newColor, oldLabel)
+    if (resCat.changes === 0) {
+      return res.status(404).json({ error: 'Meta/Categoria não encontrada' })
+    }
+
+    // 2. Atualizar tabela category_budgets
+    db.prepare('DELETE FROM category_budgets WHERE category = ?').run(oldLabel)
+    db.prepare(`
+      INSERT INTO category_budgets (category, amount)
+      VALUES (?, ?)
+      ON CONFLICT(category) DO UPDATE SET amount = excluded.amount
+    `).run(newLabel, newBudget)
+
+    // 3. Atualizar transações que usavam a categoria antiga, se o nome mudou
+    if (newLabel !== oldLabel) {
+      db.prepare('UPDATE transactions SET category = ? WHERE category = ?').run(newLabel, oldLabel)
+    }
+
+    res.json({
+      label: newLabel,
+      emoji: newEmoji,
+      defaultBudget: newBudget,
+      color: newColor,
+    })
+  } catch (error) {
+    console.error('Erro ao editar categoria/meta:', error)
+    res.status(500).json({ error: 'Erro ao editar categoria/meta' })
+  }
+})
+
+// Excluir categoria / meta
+app.delete('/api/categories/:label', (req, res) => {
+  try {
+    const label = decodeURIComponent(req.params.label)
+    db.prepare('DELETE FROM categories WHERE label = ?').run(label)
+    db.prepare('DELETE FROM category_budgets WHERE category = ?').run(label)
+    // Transfere lançamentos da categoria excluída para 'Outros' para evitar inconsistência
+    db.prepare("UPDATE transactions SET category = 'Outros' WHERE category = ?").run(label)
+    res.json({ message: 'Meta/Categoria removida com sucesso' })
+  } catch (error) {
+    console.error('Erro ao excluir categoria/meta:', error)
+    res.status(500).json({ error: 'Erro ao excluir categoria/meta' })
+  }
+})
+
+// --- ROTAS DA CARTEIRA DIGITAL DO CELULAR ---
+
+// Obter carteiras digitais vinculadas
+app.get('/api/wallet', (req, res) => {
+  try {
+    const wallets = db.prepare('SELECT id, wallet_name as walletName, wallet_type as walletType, card_last_digits as cardLastDigits, holder_name as holderName, balance, is_connected as isConnected, linked_at as linkedAt FROM mobile_wallet WHERE is_connected = 1').all()
+    res.json(wallets)
+  } catch (error) {
+    console.error('Erro ao buscar carteiras:', error)
+    res.status(500).json({ error: 'Erro ao buscar carteiras' })
+  }
+})
+
+// Vincular carteira do celular (Google Wallet, Apple Wallet ou Carteira Digital)
+app.post('/api/wallet', (req, res) => {
+  try {
+    const { walletName, walletType, cardLastDigits, holderName, balance = 0 } = req.body
+    const id = 'wal_' + crypto.randomUUID().slice(0, 8)
+    const stmt = db.prepare(`
+      INSERT INTO mobile_wallet (id, wallet_name, wallet_type, card_last_digits, holder_name, balance, is_connected)
+      VALUES (?, ?, ?, ?, ?, ?, 1)
+    `)
+    const finalName = walletName || 'Carteira do Celular'
+    const finalType = walletType || 'google_pay'
+    const finalDigits = cardLastDigits || '8842'
+    const finalHolder = holderName || 'Usuário'
+    const numBalance = Number(balance) || 0
+
+    stmt.run(id, finalName, finalType, finalDigits, finalHolder, numBalance)
+
+    res.status(201).json({
+      id,
+      walletName: finalName,
+      walletType: finalType,
+      cardLastDigits: finalDigits,
+      holderName: finalHolder,
+      balance: numBalance,
+      isConnected: 1,
+    })
+  } catch (error) {
+    console.error('Erro ao vincular carteira:', error)
+    res.status(500).json({ error: 'Erro ao vincular carteira' })
+  }
+})
+
+// Desvincular carteira
+app.delete('/api/wallet/:id', (req, res) => {
+  try {
+    const { id } = req.params
+    db.prepare('DELETE FROM mobile_wallet WHERE id = ?').run(id)
+    res.json({ message: 'Carteira desvinculada com sucesso' })
+  } catch (error) {
+    console.error('Erro ao desvincular carteira:', error)
+    res.status(500).json({ error: 'Erro ao desvincular carteira' })
+  }
+})
+
 app.listen(PORT, () => {
+  const localIp = getLocalNetworkIp()
   console.log(`🚀 Servidor backend rodando em http://localhost:${PORT}`)
+  console.log(`📱 Acesso na rede local: http://${localIp}:${PORT}`)
 })

@@ -1,7 +1,6 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import SummaryCards from '../components/SummaryCards.vue'
-import TransactionForm from '../components/TransactionForm.vue'
-import TransactionList from '../components/TransactionList.vue'
 import { useTransactions } from '../composables/useTransactions'
 
 const {
@@ -9,52 +8,67 @@ const {
   totalIncome,
   totalExpense,
   balance,
-  addTransaction,
-  removeTransaction,
+  totalBudget,
+  budgetRemaining,
+  isTotalOverBudget,
+  error,
+  isAddModalOpen,
+  isBudgetModalOpen,
+  isMovementsModalOpen,
+  isWalletModalOpen,
+  connectedWallets,
+  openNewTransaction,
 } = useTransactions()
+
+const isPrivate = ref(false)
+
+function togglePrivacy() {
+  isPrivate.value = !isPrivate.value
+}
 </script>
 
 <template>
-  <div class="home-container">
-    <!-- Cards de Resumo -->
+  <div class="mobile-home-container">
+    <!-- Banner de erro amigável se houver falha de rede -->
+    <div v-if="error" class="error-banner">
+      <span>⚠️ {{ error }}</span>
+    </div>
+
+    <!-- Tela Inicial: Conta FINANCONTROL com Métricas e Atalhos Inteligentes -->
     <SummaryCards
       :balance="balance"
       :total-income="totalIncome"
       :total-expense="totalExpense"
+      :total-budget="totalBudget"
+      :budget-remaining="budgetRemaining"
+      :is-total-over-budget="isTotalOverBudget"
+      :is-private="isPrivate"
+      :recent-transactions="transactions"
+      :connected-wallets-count="connectedWallets.length"
+      @toggle-privacy="togglePrivacy"
+      @open-modal="openNewTransaction"
+      @open-budget-modal="isBudgetModalOpen = true"
+      @open-movements-modal="isMovementsModalOpen = true"
+      @open-wallet-modal="isWalletModalOpen = true"
     />
-
-    <!-- Grade Principal: Formulário + Histórico -->
-    <div class="main-grid">
-      <section class="form-section">
-        <TransactionForm @add="addTransaction" />
-      </section>
-
-      <section class="list-section">
-        <TransactionList
-          :transactions="transactions"
-          @remove="removeTransaction"
-        />
-      </section>
-    </div>
   </div>
 </template>
 
 <style scoped>
-.home-container {
+.mobile-home-container {
   display: flex;
   flex-direction: column;
+  gap: 1.15rem;
 }
 
-.main-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 1.5rem;
-}
-
-@media (min-width: 900px) {
-  .main-grid {
-    grid-template-columns: 380px 1fr;
-    align-items: start;
-  }
+.error-banner {
+  background: rgba(244, 63, 94, 0.15);
+  border: 1px solid rgba(244, 63, 94, 0.35);
+  color: #fb7185;
+  padding: 0.75rem 1rem;
+  border-radius: 14px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-align: center;
 }
 </style>

@@ -1,478 +1,441 @@
 <script setup lang="ts">
-import { ref } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 import {
   Wallet,
-  LayoutDashboard,
+  Home,
+  BarChart3,
+  Receipt,
+  Plus,
   Info,
-  Menu,
-  X,
-  Calendar as CalendarIcon,
+  Target,
+  Smartphone,
 } from 'lucide-vue-next'
+import TransactionModal from './components/TransactionModal.vue'
+import MobileAccessModal from './components/MobileAccessModal.vue'
+import BudgetModal from './components/BudgetModal.vue'
+import MovementsModal from './components/MovementsModal.vue'
+import WalletModal from './components/WalletModal.vue'
+import { useTransactions } from './composables/useTransactions'
 
 const route = useRoute()
-const isSidebarOpen = ref(false)
-
-function toggleSidebar() {
-  isSidebarOpen.value = !isSidebarOpen.value
-}
-
-function closeSidebar() {
-  isSidebarOpen.value = false
-}
+const {
+  transactions,
+  budgets,
+  categoryBudgetsSummary,
+  isLoading,
+  isAddModalOpen,
+  isQrModalOpen,
+  isBudgetModalOpen,
+  isMovementsModalOpen,
+  isWalletModalOpen,
+  connectedWallets,
+  openNewTransaction,
+  closeTransactionModal,
+  removeTransaction,
+} = useTransactions()
 </script>
 
 <template>
-  <div class="dashboard-layout">
-    <!-- Overlay para dispositivos móveis -->
-    <transition name="fade">
-      <div
-        v-if="isSidebarOpen"
-        class="sidebar-backdrop"
-        @click="closeSidebar"
-      ></div>
-    </transition>
-
-    <!-- Barra Lateral (Sidebar) Moderna -->
-    <aside class="sidebar" :class="{ 'sidebar-open': isSidebarOpen }">
-      <!-- Topo do Menu Lateral -->
-      <div class="sidebar-header">
-        <div class="brand">
-          <div class="brand-icon-wrapper">
-            <Wallet :size="22" :stroke-width="2.3" />
+  <div class="mobile-app-shell">
+    <!-- Frame do Dispositivo Mobile (Otimizado para Smartphone e centralizado no Desktop) -->
+    <div class="mobile-device-frame">
+      <!-- Barra Superior Minimalista e Moderna (Dark Glass FinTech) -->
+      <header class="app-topbar">
+        <div
+          class="user-profile clickable"
+          title="Ver Carteira do Celular"
+          @click="isWalletModalOpen = true"
+        >
+          <div class="avatar-circle">
+            <Wallet :size="18" :stroke-width="2.2" />
           </div>
-          <div class="brand-text">
-            <h2>FinanControl</h2>
-            <span class="brand-subtitle">Gestão Financeira</span>
+          <div class="greeting-info">
+            <span class="user-name">Olá, Usuário</span>
+            <div class="sync-status">
+              <span class="status-dot"></span>
+              <span class="status-text">
+                {{ connectedWallets.length > 0 ? 'Carteira Ativa' : 'Sincronizado' }}
+              </span>
+            </div>
           </div>
         </div>
-        <button class="close-btn" @click="closeSidebar" title="Fechar menu">
-          <X :size="20" />
-        </button>
-      </div>
 
-      <!-- Navegação Lateral -->
-      <nav class="sidebar-nav">
-        <span class="nav-section-title">MENU PRINCIPAL</span>
-        <RouterLink to="/" class="nav-item" @click="closeSidebar">
-          <LayoutDashboard :size="19" class="nav-icon" />
-          <span class="nav-label">Painel Geral</span>
-        </RouterLink>
-        <RouterLink to="/about" class="nav-item" @click="closeSidebar">
-          <Info :size="19" class="nav-icon" />
-          <span class="nav-label">Sobre o App</span>
-        </RouterLink>
-      </nav>
-
-      <!-- Rodapé do Menu Lateral -->
-      <div class="sidebar-footer">
-        <div class="status-indicator">
-          <span class="pulse-dot"></span>
-          <span>Armazenamento Local</span>
-        </div>
-        <span class="version-label">v2.0 Pro</span>
-      </div>
-    </aside>
-
-    <!-- Área de Conteúdo Principal -->
-    <div class="main-wrapper">
-      <!-- Barra Superior / Topbar com Efeito de Vidro (Glassmorphism) -->
-      <header class="topbar">
-        <div class="topbar-left">
-          <button class="hamburger-btn" @click="toggleSidebar" title="Abrir menu">
-            <Menu :size="20" />
+        <div class="top-actions">
+          <button
+            type="button"
+            class="top-action-btn wallet-btn"
+            :class="{ active: isWalletModalOpen, 'has-wallet': connectedWallets.length > 0 }"
+            title="Carteira do Celular (Google Wallet / Apple Pay)"
+            @click="isWalletModalOpen = true"
+          >
+            <Smartphone :size="18" :stroke-width="2.2" />
+            <span v-if="connectedWallets.length > 0" class="wallet-active-dot"></span>
           </button>
-          <div class="title-group">
-            <h1 class="page-title">
-              {{ route.path === '/about' ? 'Sobre o Sistema' : 'Visão Geral das Finanças' }}
-            </h1>
-            <span class="page-caption">
-              {{ route.path === '/about' ? 'Detalhes técnicos e arquitetura' : 'Monitore suas finanças e fluxo de caixa com precisão' }}
-            </span>
-          </div>
-        </div>
-        <div class="topbar-right">
-          <div class="current-date-badge">
-            <CalendarIcon :size="15" />
-            <span class="current-date">
-              {{
-                new Intl.DateTimeFormat('pt-BR', {
-                  weekday: 'short',
-                  day: 'numeric',
-                  month: 'short',
-                  year: 'numeric',
-                }).format(new Date())
-              }}
-            </span>
-          </div>
+
+          <RouterLink
+            to="/about"
+            class="top-action-btn"
+            :class="{ active: route.path === '/about' }"
+            title="Sobre e Configurações"
+          >
+            <Info :size="18" :stroke-width="2.2" />
+          </RouterLink>
         </div>
       </header>
 
-      <!-- Conteúdo das Páginas -->
-      <main class="page-content">
+      <!-- Conteúdo Principal Rolável -->
+      <main class="mobile-screen-content">
         <RouterView />
       </main>
 
-      <!-- Rodapé -->
-      <footer class="app-footer">
-        <p>FinanControl &copy; 2026 - Gestão Financeira Moderna desenvolvida com Vue 3 & TypeScript</p>
-      </footer>
+      <!-- Barra de Navegação Inferior Flutuante (Floating Capsule Dock) -->
+      <nav class="floating-dock">
+        <!-- Tab: Início -->
+        <RouterLink to="/" class="dock-tab" :class="{ active: route.path === '/' }">
+          <Home :size="20" :stroke-width="route.path === '/' ? 2.5 : 2" class="tab-icon" />
+          <span class="tab-label">Início</span>
+        </RouterLink>
+
+        <!-- Tab: Dashboard -->
+        <RouterLink to="/dashboard" class="dock-tab" :class="{ active: route.path === '/dashboard' }">
+          <BarChart3 :size="20" :stroke-width="route.path === '/dashboard' ? 2.5 : 2" class="tab-icon" />
+          <span class="tab-label">Dashboard</span>
+        </RouterLink>
+
+        <!-- Botão Central Novo (FAB Índigo Elétrico com Plus) -->
+        <div class="dock-center-wrap">
+          <button
+            type="button"
+            class="center-fab"
+            title="Nova Movimentação"
+            @click="openNewTransaction"
+          >
+            <Plus :size="24" :stroke-width="2.8" />
+          </button>
+        </div>
+
+        <!-- Tab: Metas -->
+        <button
+          type="button"
+          class="dock-tab"
+          :class="{ active: isBudgetModalOpen }"
+          @click="isBudgetModalOpen = true"
+        >
+          <Target :size="20" :stroke-width="isBudgetModalOpen ? 2.5 : 2" class="tab-icon" />
+          <span class="tab-label">Metas</span>
+        </button>
+
+        <!-- Tab: Extrato -->
+        <button
+          type="button"
+          class="dock-tab"
+          :class="{ active: isMovementsModalOpen }"
+          @click="isMovementsModalOpen = true"
+        >
+          <Receipt :size="20" :stroke-width="isMovementsModalOpen ? 2.5 : 2" class="tab-icon" />
+          <span class="tab-label">Extrato</span>
+        </button>
+      </nav>
     </div>
+
+    <!-- Modal: Nova Transação ou Edição -->
+    <transition name="modal-fade">
+      <TransactionModal
+        v-if="isAddModalOpen"
+        @close="closeTransactionModal"
+      />
+    </transition>
+
+    <!-- Modal: Orçamento por Categoria -->
+    <transition name="modal-fade">
+      <BudgetModal
+        v-if="isBudgetModalOpen"
+        :initial-budgets="budgets"
+        :summaries="categoryBudgetsSummary"
+        @close="isBudgetModalOpen = false"
+      />
+    </transition>
+
+    <!-- Modal: Movimentações (Extrato) -->
+    <transition name="modal-fade">
+      <MovementsModal
+        v-if="isMovementsModalOpen"
+        :transactions="transactions"
+        :is-loading="isLoading"
+        @close="isMovementsModalOpen = false"
+        @remove="removeTransaction"
+      />
+    </transition>
+
+    <!-- Modal: Acessar no Celular (QR Code) -->
+    <transition name="modal-fade">
+      <MobileAccessModal
+        v-if="isQrModalOpen"
+        @close="isQrModalOpen = false"
+      />
+    </transition>
+
+    <!-- Modal: Carteira do Celular (Google Pay / Apple Pay) -->
+    <transition name="modal-fade">
+      <WalletModal
+        v-if="isWalletModalOpen"
+        @close="isWalletModalOpen = false"
+      />
+    </transition>
   </div>
 </template>
 
 <style scoped>
-.dashboard-layout {
-  display: flex;
+.mobile-app-shell {
   min-height: 100vh;
-  background-color: #f8fafc;
+  background-color: #030712;
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+  width: 100%;
 }
 
-/* Sidebar Moderna com Navy Profundo */
-.sidebar {
-  position: fixed;
-  top: 0;
-  left: 0;
-  bottom: 0;
-  width: 270px;
-  background: linear-gradient(180deg, #0b1329 0%, #0f172a 100%);
-  color: #f1f5f9;
+/* Smartphone Frame Container */
+.mobile-device-frame {
+  width: 100%;
+  max-width: 480px;
+  min-height: 100vh;
+  background-color: #0b0f19;
   display: flex;
   flex-direction: column;
-  z-index: 50;
-  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  border-right: 1px solid rgba(255, 255, 255, 0.06);
+  position: relative;
+  box-shadow: 0 0 60px rgba(0, 0, 0, 0.9);
+  border-left: 1px solid rgba(255, 255, 255, 0.05);
+  border-right: 1px solid rgba(255, 255, 255, 0.05);
 }
 
-.sidebar-header {
-  padding: 1.5rem 1.4rem;
+/* Topbar Dark Glass */
+.app-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: rgba(11, 15, 25, 0.85);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  padding: 1rem 1.25rem 0.9rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
 }
 
-.brand {
+.user-profile {
   display: flex;
   align-items: center;
-  gap: 0.85rem;
+  gap: 0.75rem;
 }
 
-.brand-icon-wrapper {
+.user-profile.clickable {
+  cursor: pointer;
+  transition: opacity 0.2s;
+}
+
+.user-profile.clickable:hover {
+  opacity: 0.85;
+}
+
+.avatar-circle {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.2), rgba(139, 92, 246, 0.25));
+  border: 1px solid rgba(99, 102, 241, 0.35);
+  color: #818cf8;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
-  background: linear-gradient(135deg, #4f46e5 0%, #3b82f6 100%);
-  color: #ffffff;
-  box-shadow: 0 4px 14px rgba(79, 70, 229, 0.45);
 }
 
-.brand-text h2 {
-  font-size: 1.15rem;
-  font-weight: 700;
-  color: #ffffff;
-  margin: 0;
-  letter-spacing: -0.02em;
-}
-
-.brand-subtitle {
-  font-size: 0.72rem;
-  color: #94a3b8;
-  letter-spacing: 0.02em;
-}
-
-.close-btn {
-  display: none;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 8px;
-  color: #94a3b8;
-  padding: 0.4rem;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.close-btn:hover {
-  color: #ffffff;
-  background: rgba(255, 255, 255, 0.12);
-}
-
-.sidebar-nav {
-  flex: 1;
-  padding: 1.5rem 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.nav-section-title {
-  font-size: 0.68rem;
-  font-weight: 700;
-  color: #64748b;
-  letter-spacing: 0.1em;
-  padding: 0 0.85rem 0.6rem;
-}
-
-.nav-item {
-  display: flex;
-  align-items: center;
-  gap: 0.85rem;
-  padding: 0.8rem 1rem;
-  border-radius: 10px;
-  color: #94a3b8;
-  font-size: 0.92rem;
-  font-weight: 500;
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-  text-decoration: none;
-}
-
-.nav-item:hover {
-  background-color: rgba(255, 255, 255, 0.06);
-  color: #ffffff;
-  transform: translateX(3px);
-}
-
-.nav-item.router-link-exact-active {
-  background: linear-gradient(90deg, rgba(99, 102, 241, 0.2) 0%, rgba(99, 102, 241, 0.05) 100%);
-  color: #818cf8;
-  font-weight: 600;
-  border-left: 3px solid #6366f1;
-}
-
-.nav-icon {
-  flex-shrink: 0;
-  transition: transform 0.2s ease;
-}
-
-.nav-item:hover .nav-icon {
-  transform: scale(1.1);
-}
-
-.sidebar-footer {
-  padding: 1.25rem 1.4rem;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 0.75rem;
-  color: #94a3b8;
-}
-
-.status-indicator {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-}
-
-.pulse-dot {
-  position: relative;
-  width: 8px;
-  height: 8px;
-  background-color: #10b981;
-  border-radius: 50%;
-}
-
-.pulse-dot::after {
-  content: '';
-  position: absolute;
-  top: -3px;
-  left: -3px;
-  right: -3px;
-  bottom: -3px;
-  border-radius: 50%;
-  border: 2px solid rgba(16, 185, 129, 0.5);
-  animation: radar 2s infinite ease-out;
-}
-
-@keyframes radar {
-  0% {
-    transform: scale(0.6);
-    opacity: 1;
-  }
-  100% {
-    transform: scale(2.2);
-    opacity: 0;
-  }
-}
-
-.version-label {
-  background: rgba(255, 255, 255, 0.08);
-  color: #cbd5e1;
-  padding: 0.2rem 0.55rem;
-  border-radius: 6px;
-  font-size: 0.7rem;
-  font-weight: 600;
-}
-
-/* Área de Conteúdo */
-.main-wrapper {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  margin-left: 270px;
-}
-
-.topbar {
-  background-color: rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-bottom: 1px solid rgba(226, 232, 240, 0.8);
-  padding: 1.1rem 2.2rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  position: sticky;
-  top: 0;
-  z-index: 20;
-}
-
-.topbar-left {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-}
-
-.hamburger-btn {
-  display: none;
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  padding: 0.45rem;
-  cursor: pointer;
-  color: #334155;
-  transition: all 0.2s ease;
-}
-
-.hamburger-btn:hover {
-  background: #f1f5f9;
-  color: #0f172a;
-}
-
-.title-group {
+.greeting-info {
   display: flex;
   flex-direction: column;
 }
 
-.page-title {
-  font-size: 1.35rem;
+.user-name {
+  font-size: 0.98rem;
   font-weight: 700;
-  color: #0f172a;
-  margin: 0;
-  letter-spacing: -0.02em;
+  color: #ffffff;
+  line-height: 1.2;
 }
 
-.page-caption {
-  font-size: 0.78rem;
-  color: #64748b;
+.sync-status {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
   margin-top: 0.15rem;
 }
 
-.topbar-right {
+.status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.8);
+}
+
+.status-text {
+  font-size: 0.68rem;
+  color: #94a3b8;
+  font-weight: 500;
+}
+
+.top-actions {
   display: flex;
   align-items: center;
-}
-
-.current-date-badge {
-  display: inline-flex;
-  align-items: center;
   gap: 0.5rem;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  padding: 0.45rem 0.9rem;
-  border-radius: 9999px;
-  color: #475569;
-  font-size: 0.82rem;
-  font-weight: 500;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 
-.current-date {
-  text-transform: capitalize;
-}
-
-.page-content {
-  flex: 1;
-  padding: 2.2rem;
-  max-width: 1360px;
-  width: 100%;
-  box-sizing: border-box;
-  margin: 0 auto;
-}
-
-.app-footer {
-  padding: 1.35rem;
-  text-align: center;
-  font-size: 0.82rem;
+.top-action-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   color: #94a3b8;
-  border-top: 1px solid #e2e8f0;
-  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  transition: all 0.2s;
 }
 
-/* Transições e Responsividade */
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.3s ease;
+.top-action-btn:hover,
+.top-action-btn.active {
+  background: rgba(99, 102, 241, 0.15);
+  border-color: rgba(99, 102, 241, 0.35);
+  color: #818cf8;
 }
 
-.fade-enter-from,
-.fade-leave-to {
+.wallet-btn {
+  position: relative;
+}
+
+.wallet-active-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 8px #34d399;
+}
+
+.top-action-btn:active {
+  transform: scale(0.92);
+}
+
+/* Screen Content */
+.mobile-screen-content {
+  flex: 1;
+  padding: 1.25rem 1.15rem 7.5rem;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Floating Capsule Dock (Modern Floating Dock) */
+.floating-dock {
+  position: fixed;
+  bottom: calc(14px + var(--sab));
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(100% - 32px);
+  max-width: 430px;
+  background: rgba(17, 24, 39, 0.94);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  padding: 0.4rem 0.8rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  z-index: 50;
+  box-shadow:
+    0 16px 40px rgba(0, 0, 0, 0.65),
+    0 0 20px rgba(99, 102, 241, 0.08);
+}
+
+.dock-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  color: #94a3b8;
+  font-size: 0.65rem;
+  font-weight: 600;
+  text-decoration: none;
+  padding: 0.4rem 0.6rem;
+  border-radius: 999px;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  user-select: none;
+}
+
+.dock-tab:active {
+  transform: scale(0.92);
+}
+
+.dock-tab.active,
+.dock-tab.router-link-exact-active {
+  color: #ffffff;
+}
+
+.dock-tab.active .tab-icon,
+.dock-tab.router-link-exact-active .tab-icon {
+  color: #818cf8;
+}
+
+.tab-icon {
+  transition: transform 0.2s;
+}
+
+/* Center FAB - Electric Indigo */
+.dock-center-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.center-fab {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow:
+    0 8px 24px rgba(99, 102, 241, 0.45),
+    0 2px 6px rgba(0, 0, 0, 0.3);
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
+}
+
+.center-fab:hover {
+  box-shadow:
+    0 10px 28px rgba(99, 102, 241, 0.6),
+    0 4px 10px rgba(0, 0, 0, 0.35);
+}
+
+.center-fab:active {
+  transform: scale(0.9);
+}
+
+/* Modal transitions */
+.modal-fade-enter-active,
+.modal-fade-leave-active {
+  transition: opacity 0.25s ease;
+}
+
+.modal-fade-enter-from,
+.modal-fade-leave-to {
   opacity: 0;
-}
-
-@media (max-width: 860px) {
-  .sidebar {
-    transform: translateX(-100%);
-  }
-
-  .sidebar.sidebar-open {
-    transform: translateX(0);
-  }
-
-  .close-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .main-wrapper {
-    margin-left: 0;
-  }
-
-  .hamburger-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .topbar {
-    padding: 0.9rem 1.2rem;
-  }
-
-  .page-title {
-    font-size: 1.15rem;
-  }
-
-  .page-caption {
-    display: none;
-  }
-
-  .page-content {
-    padding: 1.2rem;
-  }
-
-  .sidebar-backdrop {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background: rgba(15, 23, 42, 0.55);
-    backdrop-filter: blur(4px);
-    z-index: 40;
-  }
 }
 </style>

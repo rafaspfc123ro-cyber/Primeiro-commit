@@ -12,22 +12,13 @@ import {
   Sparkles,
 } from 'lucide-vue-next'
 import type { Transaction, TransactionCategory, TransactionType } from '../types/transaction'
+import { useTransactions } from '../composables/useTransactions'
 
 const emit = defineEmits<{
   (e: 'add', transaction: Omit<Transaction, 'id'>): void
 }>()
 
-const categories: TransactionCategory[] = [
-  'Salário',
-  'Investimentos',
-  'Alimentação',
-  'Transporte',
-  'Moradia',
-  'Lazer',
-  'Saúde',
-  'Educação',
-  'Outros',
-]
+const { dynamicCategories } = useTransactions()
 
 const today = new Date().toISOString().slice(0, 10)
 
@@ -169,8 +160,8 @@ function handleSubmit() {
         </label>
         <div class="input-wrapper">
           <select id="cat" v-model="category">
-            <option v-for="cat in categories" :key="cat" :value="cat">
-              {{ cat }}
+            <option v-for="cat in dynamicCategories" :key="cat.label" :value="cat.label">
+              {{ cat.emoji }} {{ cat.label }}
             </option>
           </select>
         </div>
