@@ -1,9 +1,15 @@
 import { DatabaseSync } from 'node:sqlite'
 import path from 'node:path'
+import os from 'node:os'
 import { fileURLToPath } from 'node:url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const dbPath = path.join(__dirname, 'database.sqlite')
+const isVercel = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME)
+
+// Em ambiente Serverless (Vercel), apenas /tmp permite escrita
+const dbPath = isVercel
+  ? path.join(os.tmpdir(), 'financontrol_database.sqlite')
+  : path.join(__dirname, 'database.sqlite')
 
 const db = new DatabaseSync(dbPath)
 

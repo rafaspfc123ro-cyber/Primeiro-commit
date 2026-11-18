@@ -537,12 +537,17 @@ if (fs.existsSync(distPath)) {
   })
 }
 
-app.listen(PORT, () => {
-  const localIp = getLocalNetworkIp()
-  console.log(`🚀 Servidor backend rodando em http://localhost:${PORT}`)
-  console.log(`📱 Acesso na rede local: http://${localIp}:${PORT}`)
-})
+// Apenas inicializa o servidor HTTP com porta fixa se não estiver no ambiente Serverless da Vercel
+if (!process.env.VERCEL) {
+  app.listen(PORT, () => {
+    const localIp = getLocalNetworkIp()
+    console.log(`🚀 Servidor backend rodando em http://localhost:${PORT}`)
+    console.log(`📱 Acesso na rede local: http://${localIp}:${PORT}`)
+  })
+}
 
+export default app
 export { app }
+
 
 
