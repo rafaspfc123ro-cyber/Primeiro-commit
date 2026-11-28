@@ -298,6 +298,40 @@ function applyThemeVariables() {
   }
 }
 
+async function syncThemeFromApi() {
+  try {
+    const res = await fetch('/api/settings')
+    if (!res.ok) return
+    const data = await res.json()
+    let changed = false
+    if (data.themeMode && ['dark', 'amoled', 'light'].includes(data.themeMode)) {
+      currentMode.value = data.themeMode
+      localStorage.setItem(STORAGE_THEME_MODE_KEY, data.themeMode)
+      changed = true
+    }
+    if (data.themeAccent && ACCENT_OPTIONS.some((a) => a.id === data.themeAccent)) {
+      currentAccent.value = data.themeAccent
+      localStorage.setItem(STORAGE_THEME_ACCENT_KEY, data.themeAccent)
+      changed = true
+    }
+    if (changed) applyThemeVariables()
+  } catch (e) {
+    // ignore offline
+  }
+}
+
+async function persistThemeToApi(payload: Record<string, string>) {
+  try {
+    await fetch('/api/settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+  } catch (e) {
+    // ignore offline
+  }
+}
+
 export function useTheme() {
   function initTheme() {
     try {
@@ -313,6 +347,7 @@ export function useTheme() {
       // Ignora erro de localStorage
     }
     applyThemeVariables()
+    syncThemeFromApi()
   }
 
   function setMode(mode: ThemeMode) {
@@ -323,6 +358,7 @@ export function useTheme() {
       // ignore
     }
     applyThemeVariables()
+    persistThemeToApi({ themeMode: mode })
   }
 
   function setAccent(accent: ThemeAccent) {
@@ -333,6 +369,7 @@ export function useTheme() {
       // ignore
     }
     applyThemeVariables()
+    persistThemeToApi({ themeAccent: accent })
   }
 
   return {
@@ -341,6 +378,7 @@ export function useTheme() {
     isThemeModalOpen,
     accentOptions: ACCENT_OPTIONS,
     initTheme,
+    syncThemeFromApi,
     setMode,
     setAccent,
   }

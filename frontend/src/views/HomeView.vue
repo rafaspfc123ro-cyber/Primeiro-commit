@@ -4,6 +4,7 @@ import SummaryCards from '../components/SummaryCards.vue'
 import { useTransactions } from '../composables/useTransactions'
 import { useNotes } from '../composables/useNotes'
 import { useTheme } from '../composables/useTheme'
+import { useDeviceSync } from '../composables/useDeviceSync'
 
 const {
   transactions,
@@ -27,6 +28,7 @@ const {
 
 const { isNotesModalOpen, uncompletedCount } = useNotes()
 const { isThemeModalOpen } = useTheme()
+const { isSyncModalOpen, syncCode } = useDeviceSync()
 
 const isPrivate = ref(false)
 
@@ -58,6 +60,7 @@ function togglePrivacy() {
       :recent-transactions="transactions"
       :connected-wallets-count="connectedWallets.length"
       :notes-count="uncompletedCount"
+      :sync-code="syncCode"
       @toggle-privacy="togglePrivacy"
       @open-modal="openNewTransaction"
       @open-budget-modal="isBudgetModalOpen = true"
@@ -65,6 +68,7 @@ function togglePrivacy() {
       @open-wallet-modal="isWalletModalOpen = true"
       @open-notes-modal="isNotesModalOpen = true"
       @open-theme-modal="isThemeModalOpen = true"
+      @open-sync-modal="isSyncModalOpen = true"
     />
   </div>
 </template>

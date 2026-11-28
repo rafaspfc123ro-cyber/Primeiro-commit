@@ -43,6 +43,34 @@ export function initDatabaseSchema(db) {
     );
   `)
 
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS notes (
+      id TEXT PRIMARY KEY,
+      text TEXT NOT NULL,
+      is_completed INTEGER DEFAULT 0,
+      color TEXT NOT NULL DEFAULT '#6366f1',
+      created_at TEXT NOT NULL,
+      created_timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+  `)
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS app_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+  `)
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS sync_profiles (
+      sync_code TEXT PRIMARY KEY,
+      device_name TEXT,
+      snapshot_json TEXT NOT NULL,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+  `)
+
   // Popula dados iniciais caso a tabela de transações esteja vazia
   const countResult = db.prepare('SELECT COUNT(*) as count FROM transactions').get()
   if (Number(countResult.count) === 0) {

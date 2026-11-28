@@ -14,6 +14,7 @@ import {
   TrendingUp,
   Wallet,
   Layers,
+  Link2,
 } from 'lucide-vue-next'
 import AnimatedCounter from './AnimatedCounter.vue'
 import { formatCurrency, formatDate } from '../utils/formatters'
@@ -34,6 +35,7 @@ defineProps<{
   recentTransactions?: Transaction[]
   connectedWalletsCount?: number
   notesCount?: number
+  syncCode?: string
 }>()
 
 const emit = defineEmits<{
@@ -44,6 +46,7 @@ const emit = defineEmits<{
   (e: 'openWalletModal'): void
   (e: 'openNotesModal'): void
   (e: 'openThemeModal'): void
+  (e: 'openSyncModal'): void
 }>()
 </script>
 
@@ -250,6 +253,25 @@ const emit = defineEmits<{
               </span>
             </div>
             <span class="quick-link-sub">Lembretes de contas, metas e anotações rápidas</span>
+          </div>
+        </div>
+        <ChevronRight :size="18" class="quick-link-chevron" />
+      </div>
+
+      <!-- Card de Acesso Rápido: Vincular Celular & PC / Backup -->
+      <div class="quick-link-card sync-shortcut" @click="emit('openSyncModal')">
+        <div class="quick-link-left">
+          <div class="quick-icon-wrap">
+            <Link2 :size="20" :stroke-width="2.2" />
+          </div>
+          <div class="quick-link-text">
+            <div class="title-with-badge">
+              <span class="quick-link-title">Vincular Celular & PC</span>
+              <span class="wallet-badge active" v-if="syncCode">
+                {{ syncCode }}
+              </span>
+            </div>
+            <span class="quick-link-sub">QR Code direto, histórico em tempo real e backup</span>
           </div>
         </div>
         <ChevronRight :size="18" class="quick-link-chevron" />

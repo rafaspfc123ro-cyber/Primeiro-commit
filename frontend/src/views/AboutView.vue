@@ -12,14 +12,17 @@ import {
   Layers,
   Palette,
   StickyNote,
+  Link2,
 } from 'lucide-vue-next'
 import { useTransactions } from '../composables/useTransactions'
 import { useTheme } from '../composables/useTheme'
 import { useNotes } from '../composables/useNotes'
+import { useDeviceSync } from '../composables/useDeviceSync'
 
 const { clearAllTransactions, isQrModalOpen } = useTransactions()
 const { isThemeModalOpen, currentMode, currentAccent, accentOptions } = useTheme()
 const { isNotesModalOpen, uncompletedCount } = useNotes()
+const { isSyncModalOpen, syncCode } = useDeviceSync()
 const isCopied = ref(false)
 const mobileUrl = ref('')
 
@@ -110,6 +113,11 @@ async function handleResetData() {
           <span>{{ isCopied ? 'Copiado!' : 'Copiar' }}</span>
         </button>
       </div>
+
+      <button class="open-qr-large-btn" @click="isSyncModalOpen = true">
+        <Link2 :size="18" />
+        <span>Vincular Celular & PC ({{ syncCode || 'QR Code e Backup' }})</span>
+      </button>
 
       <button class="open-qr-large-btn" @click="isQrModalOpen = true">
         <Wifi :size="18" />

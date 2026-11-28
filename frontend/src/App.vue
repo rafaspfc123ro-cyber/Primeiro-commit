@@ -12,6 +12,7 @@ import {
   Smartphone,
   StickyNote,
   Palette,
+  Link2,
 } from 'lucide-vue-next'
 import TransactionModal from './components/TransactionModal.vue'
 import MobileAccessModal from './components/MobileAccessModal.vue'
@@ -20,9 +21,11 @@ import MovementsModal from './components/MovementsModal.vue'
 import WalletModal from './components/WalletModal.vue'
 import ThemeModal from './components/ThemeModal.vue'
 import NotesModal from './components/NotesModal.vue'
+import SyncDevicesModal from './components/SyncDevicesModal.vue'
 import { useTransactions } from './composables/useTransactions'
 import { useTheme } from './composables/useTheme'
 import { useNotes } from './composables/useNotes'
+import { useDeviceSync } from './composables/useDeviceSync'
 
 const route = useRoute()
 const {
@@ -30,6 +33,8 @@ const {
   budgets,
   categoryBudgetsSummary,
   isLoading,
+  isBackendOnline,
+  pendingSyncCount,
   isAddModalOpen,
   isQrModalOpen,
   isBudgetModalOpen,
@@ -43,9 +48,11 @@ const {
 
 const { isThemeModalOpen, initTheme } = useTheme()
 const { isNotesModalOpen, uncompletedCount } = useNotes()
+const { isSyncModalOpen, syncCode, initDeviceSync } = useDeviceSync()
 
 onMounted(() => {
   initTheme()
+  initDeviceSync()
 })
 </script>
 
@@ -65,16 +72,34 @@ onMounted(() => {
             </div>
             <div class="greeting-info">
               <span class="user-name">Olá, Usuário</span>
-              <div class="sync-status">
-                <span class="status-dot"></span>
+              <div class="sync-status" @click.stop="isSyncModalOpen = true" title="Gerenciar Sincronização PC e Celular">
+                <span class="status-dot" :class="{ offline: !isBackendOnline }"></span>
                 <span class="status-text">
-                  {{ connectedWallets.length > 0 ? 'Carteira Ativa' : 'Sincronizado' }}
+                  <template v-if="!isBackendOnline">
+                    Offline{{ pendingSyncCount > 0 ? ` (${pendingSyncCount} pend.)` : '' }}
+                  </template>
+                  <template v-else-if="syncCode">
+                    Vinculado • {{ syncCode }}
+                  </template>
+                  <template v-else>
+                    Sincronizado
+                  </template>
                 </span>
               </div>
             </div>
           </div>
 
           <div class="top-actions">
+            <!-- Botão Vincular Celular & PC / Backup -->
+            <button
+              type="button"
+              class="top-action-btn sync-btn"
+              :class="{ active: isSyncModalOpen }"
+              title="Vincular Celular & PC / Backup"
+              @click="isSyncModalOpen = true"
+            >
+              <Link2 :size="17" :stroke-width="2.2" />
+            </button>
             <!-- Botão Nota / Lembretes -->
             <button
               type="button"
@@ -237,6 +262,14 @@ onMounted(() => {
         @close="isNotesModalOpen = false"
       />
     </transition>
+
+    <!-- Modal: Vincular Celular & PC / Backup -->
+    <transition name="modal-fade">
+      <SyncDevicesModal
+        v-if="isSyncModalOpen"
+        @close="isSyncModalOpen = false"
+      />
+    </transition>
   </div>
 </template>
 
@@ -360,6 +393,11 @@ onMounted(() => {
   flex-shrink: 0;
 }
 
+.status-dot.offline {
+  background: #f59e0b;
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.8);
+}
+
 .status-text {
   font-size: clamp(0.62rem, 2.2vw, 0.72rem);
   color: var(--text-secondary, #94a3b8);
@@ -448,6 +486,22 @@ onMounted(() => {
 
 .top-action-btn:active {
   transform: scale(0.92);
+}
+
+@media (max-width: 374px) {
+  .avatar-circle {
+    width: 32px;
+    height: 32px;
+  }
+
+  .top-actions {
+    gap: 0.25rem;
+  }
+
+  .top-action-btn {
+    width: 30px;
+    height: 30px;
+  }
 }
 
 /* Screen Content (Formato Celular com Rolagem Vertical) */

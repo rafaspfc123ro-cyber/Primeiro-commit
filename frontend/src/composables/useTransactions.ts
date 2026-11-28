@@ -19,6 +19,14 @@ const STORAGE_TRANSACTIONS_KEY = 'financontrol_transactions_cache'
 const STORAGE_BUDGETS_KEY = 'financontrol_budgets_cache'
 const STORAGE_CATEGORIES_KEY = 'financontrol_categories_cache'
 const STORAGE_WALLET_KEY = 'financontrol_wallet_cache'
+const STORAGE_PENDING_SYNC_KEY = 'financontrol_pending_sync_v1'
+
+interface PendingSyncOp {
+  opId: string
+  kind: 'add-tx' | 'update-tx' | 'delete-tx' | 'clear-tx'
+  targetId?: string
+  payload?: Omit<Transaction, 'id'>
+}
 
 // Obter mês atual em formato YYYY-MM
 function getCurrentYearMonth(): string {
@@ -33,9 +41,13 @@ const transactions = ref<Transaction[]>([])
 const budgets = ref<Record<string, number>>({})
 const dynamicCategories = ref<CategoryInfo[]>([...CATEGORIES])
 const connectedWallets = ref<MobileWallet[]>([])
+const pendingSyncQueue = ref<PendingSyncOp[]>([])
+const isBackendOnline = ref(true)
+const lastSyncAt = ref<string | null>(null)
 const isLoading = ref(false)
 const error = ref<string | null>(null)
 let isInitialized = false
+let isFlushingQueue = false
 
 // Mês selecionado no Dashboard (padrão: mês atual)
 const selectedMonth = ref<string>(getCurrentYearMonth())
@@ -82,6 +94,10 @@ function loadLocalCache() {
     if (cachedWallets) {
       connectedWallets.value = JSON.parse(cachedWallets)
     }
+    const cachedQueue = localStorage.getItem(STORAGE_PENDING_SYNC_KEY)
+    if (cachedQueue) {
+      pendingSyncQueue.value = JSON.parse(cachedQueue)
+    }
   } catch (e) {
     // Ignore localStorage issues
   }
@@ -93,19 +109,87 @@ function saveLocalCache() {
     localStorage.setItem(STORAGE_BUDGETS_KEY, JSON.stringify(budgets.value))
     localStorage.setItem(STORAGE_CATEGORIES_KEY, JSON.stringify(dynamicCategories.value))
     localStorage.setItem(STORAGE_WALLET_KEY, JSON.stringify(connectedWallets.value))
+    localStorage.setItem(STORAGE_PENDING_SYNC_KEY, JSON.stringify(pendingSyncQueue.value))
   } catch (e) {
     // Ignore localStorage issues
   }
 }
 
+function enqueuePendingOp(op: Omit<PendingSyncOp, 'opId'>) {
+  pendingSyncQueue.value.push({
+    opId: crypto.randomUUID(),
+    ...op,
+  })
+  saveLocalCache()
+}
+
+async function flushPendingSync() {
+  if (isFlushingQueue || pendingSyncQueue.value.length === 0) return
+  isFlushingQueue = true
+  try {
+    const remaining: PendingSyncOp[] = []
+    let stoppedOnNetworkError = false
+
+    for (let i = 0; i < pendingSyncQueue.value.length; i++) {
+      const op = pendingSyncQueue.value[i]!
+      if (stoppedOnNetworkError) {
+        remaining.push(op)
+        continue
+      }
+
+      try {
+        if (op.kind === 'add-tx' && op.payload) {
+          const res = await fetch(API_TRANSACTIONS, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(op.payload),
+          })
+          if (!res.ok) throw new Error('API error')
+        } else if (op.kind === 'update-tx' && op.targetId && op.payload) {
+          const res = await fetch(`${API_TRANSACTIONS}/${op.targetId}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(op.payload),
+          })
+          if (!res.ok && res.status !== 404) throw new Error('API error')
+        } else if (op.kind === 'delete-tx' && op.targetId) {
+          const res = await fetch(`${API_TRANSACTIONS}/${op.targetId}`, { method: 'DELETE' })
+          if (!res.ok && res.status !== 404) throw new Error('API error')
+        } else if (op.kind === 'clear-tx') {
+          const res = await fetch(API_TRANSACTIONS, { method: 'DELETE' })
+          if (!res.ok) throw new Error('API error')
+        }
+        isBackendOnline.value = true
+      } catch {
+        stoppedOnNetworkError = true
+        isBackendOnline.value = false
+        remaining.push(op)
+      }
+    }
+
+    pendingSyncQueue.value = remaining
+    saveLocalCache()
+  } finally {
+    isFlushingQueue = false
+  }
+}
+
 async function fetchTransactions() {
   try {
+    await flushPendingSync()
     const res = await fetch(API_TRANSACTIONS)
     if (!res.ok) throw new Error(`Erro na requisição: ${res.statusText}`)
     const data: Transaction[] = await res.json()
-    transactions.value = data
-    saveLocalCache()
+    isBackendOnline.value = true
+    lastSyncAt.value = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+
+    // Só substitui a lista local quando não há fila offline pendente
+    if (pendingSyncQueue.value.length === 0) {
+      transactions.value = data
+      saveLocalCache()
+    }
   } catch (err: any) {
+    isBackendOnline.value = false
     console.warn('Backend indisponível ao buscar transações, usando cache local:', err.message)
     loadLocalCache()
   }
@@ -174,25 +258,41 @@ async function fetchBudgets() {
 // Sincronização periódica suave em segundo plano para refletir novos gastos (Apple Pay / atalhos)
 let autoSyncTimer: ReturnType<typeof setInterval> | null = null
 
+async function refreshAllData() {
+  await Promise.all([
+    fetchCategories(),
+    fetchTransactions(),
+    fetchBudgets(),
+    fetchWallets(),
+  ])
+}
+
 function setupAutoSync() {
   if (typeof window === 'undefined') return
 
   // Recarrega dados silenciosamente quando o usuário volta para a aba do navegador
   window.addEventListener('focus', () => {
-    fetchTransactions()
+    refreshAllData()
+  })
+
+  window.addEventListener('online', () => {
+    refreshAllData()
   })
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
-      fetchTransactions()
+      refreshAllData()
     }
   })
 
-  // Polling inteligente: atualiza a cada 6 segundos se a aba estiver visível
+  // Polling inteligente: sincroniza PC e celular a cada 6 segundos se a aba estiver visível
   if (!autoSyncTimer) {
     autoSyncTimer = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
         fetchTransactions()
+        fetchBudgets()
+        fetchCategories()
+        fetchWallets()
       }
     }, 6000)
   }
@@ -206,12 +306,7 @@ async function initData() {
   isLoading.value = true
   error.value = null
   try {
-    await Promise.all([
-      fetchCategories(),
-      fetchTransactions(),
-      fetchBudgets(),
-      fetchWallets(),
-    ])
+    await refreshAllData()
   } finally {
     isLoading.value = false
   }
@@ -491,14 +586,17 @@ export function useTransactions() {
       }
 
       const created: Transaction = await res.json()
-      
+      isBackendOnline.value = true
+      lastSyncAt.value = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+
       transactions.value = [created, ...transactions.value].sort((a, b) => {
         return new Date(b.date).getTime() - new Date(a.date).getTime()
       })
       saveLocalCache()
       return created
     } catch (err: any) {
-      console.error('Erro ao adicionar transação na API:', err)
+      isBackendOnline.value = false
+      console.error('Erro ao adicionar transação na API, enfileirando para sync:', err)
       const fallbackItem: Transaction = {
         id: crypto.randomUUID(),
         ...data,
@@ -506,7 +604,7 @@ export function useTransactions() {
       transactions.value = [fallbackItem, ...transactions.value].sort((a, b) => {
         return new Date(b.date).getTime() - new Date(a.date).getTime()
       })
-      saveLocalCache()
+      enqueuePendingOp({ kind: 'add-tx', payload: data })
       return fallbackItem
     } finally {
       isLoading.value = false
@@ -539,7 +637,8 @@ export function useTransactions() {
       saveLocalCache()
       return updated
     } catch (err: any) {
-      console.warn('Erro ao atualizar no backend, atualizando localmente:', err)
+      isBackendOnline.value = false
+      console.warn('Erro ao atualizar no backend, enfileirando localmente:', err)
       const index = transactions.value.findIndex((t) => t.id === id)
       if (index !== -1) {
         const updated: Transaction = { id, ...data }
@@ -547,7 +646,7 @@ export function useTransactions() {
         transactions.value = [...transactions.value].sort((a, b) => {
           return new Date(b.date).getTime() - new Date(a.date).getTime()
         })
-        saveLocalCache()
+        enqueuePendingOp({ kind: 'update-tx', targetId: id, payload: data })
         return updated
       }
       throw err
@@ -560,11 +659,15 @@ export function useTransactions() {
     isLoading.value = true
     error.value = null
     try {
-      await fetch(`${API_TRANSACTIONS}/${id}`, {
+      const res = await fetch(`${API_TRANSACTIONS}/${id}`, {
         method: 'DELETE',
       })
+      if (!res.ok && res.status !== 404) throw new Error('Falha ao excluir no servidor')
+      isBackendOnline.value = true
     } catch (err: any) {
-      console.warn('Erro ao remover no backend, removendo localmente:', err)
+      isBackendOnline.value = false
+      console.warn('Erro ao remover no backend, enfileirando localmente:', err)
+      enqueuePendingOp({ kind: 'delete-tx', targetId: id })
     } finally {
       transactions.value = transactions.value.filter((t) => t.id !== id)
       saveLocalCache()
@@ -576,11 +679,16 @@ export function useTransactions() {
     isLoading.value = true
     error.value = null
     try {
-      await fetch(API_TRANSACTIONS, {
+      const res = await fetch(API_TRANSACTIONS, {
         method: 'DELETE',
       })
+      if (!res.ok) throw new Error('Falha ao limpar no servidor')
+      pendingSyncQueue.value = []
+      isBackendOnline.value = true
     } catch (err: any) {
-      console.warn('Erro ao limpar no backend, limpando localmente:', err)
+      isBackendOnline.value = false
+      console.warn('Erro ao limpar no backend, enfileirando localmente:', err)
+      enqueuePendingOp({ kind: 'clear-tx' })
     } finally {
       transactions.value = []
       saveLocalCache()
@@ -793,11 +901,20 @@ export function useTransactions() {
     saveLocalCache()
 
     try {
-      await fetch(API_WALLET, {
+      const res = await fetch(API_WALLET, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newWallet),
       })
+      if (res.ok) {
+        const saved: MobileWallet = await res.json()
+        connectedWallets.value = [
+          saved,
+          ...connectedWallets.value.filter((w) => w.id !== newWallet.id && w.id !== saved.id),
+        ]
+        saveLocalCache()
+        return saved
+      }
     } catch (err: any) {
       console.warn('Backend indisponível ao vincular carteira, salvo localmente:', err)
     }
@@ -826,6 +943,9 @@ export function useTransactions() {
     categoryEmojisMap,
     connectedWallets,
     isLoading,
+    isBackendOnline,
+    pendingSyncCount: computed(() => pendingSyncQueue.value.length),
+    lastSyncAt,
     error,
     totalSalary,
     totalInvestment,
@@ -860,6 +980,7 @@ export function useTransactions() {
     fetchBudgets,
     fetchCategories,
     fetchWallets,
+    refreshAllData,
     addCategoryAndBudget,
     updateCategoryAndBudget,
     deleteCategoryAndBudget,

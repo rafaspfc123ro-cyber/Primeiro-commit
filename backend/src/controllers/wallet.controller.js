@@ -16,11 +16,20 @@ export const WalletController = {
   // Vincular carteira do celular
   create(req, res) {
     try {
-      const { walletName, walletType, cardLastDigits, holderName, balance = 0 } = req.body
-      const id = 'wal_' + crypto.randomUUID().slice(0, 8)
+      const { id: bodyId, walletName, walletType, cardLastDigits, holderName, balance = 0 } = req.body
+      const id = bodyId && typeof bodyId === 'string' && bodyId.trim()
+        ? bodyId.trim()
+        : 'wal_' + crypto.randomUUID().slice(0, 8)
       const stmt = db.prepare(`
         INSERT INTO mobile_wallet (id, wallet_name, wallet_type, card_last_digits, holder_name, balance, is_connected)
         VALUES (?, ?, ?, ?, ?, ?, 1)
+        ON CONFLICT(id) DO UPDATE SET
+          wallet_name = excluded.wallet_name,
+          wallet_type = excluded.wallet_type,
+          card_last_digits = excluded.card_last_digits,
+          holder_name = excluded.holder_name,
+          balance = excluded.balance,
+          is_connected = 1
       `)
       const finalName = walletName || 'Carteira do Celular'
       const finalType = walletType || 'google_pay'

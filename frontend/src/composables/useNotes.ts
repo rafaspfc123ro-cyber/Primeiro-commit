@@ -8,53 +8,26 @@ export interface FinancialNote {
   createdAt: string
 }
 
+const API_NOTES = '/api/notes'
 const STORAGE_NOTES_KEY = 'financontrol_notes_cache'
-
-const DEFAULT_NOTES: FinancialNote[] = [
-  {
-    id: 'note_1',
-    text: 'Lembrar de pagar fatura do cartão de crédito dia 10',
-    isCompleted: false,
-    color: '#f59e0b',
-    createdAt: new Date().toLocaleDateString('pt-BR'),
-  },
-  {
-    id: 'note_2',
-    text: 'Guardar 15% do salário na reserva de emergência',
-    isCompleted: false,
-    color: '#10b981',
-    createdAt: new Date().toLocaleDateString('pt-BR'),
-  },
-  {
-    id: 'note_3',
-    text: 'Revisar assinaturas de streaming e planos no final do mês',
-    isCompleted: true,
-    color: '#6366f1',
-    createdAt: new Date().toLocaleDateString('pt-BR'),
-  },
-]
 
 const notes = ref<FinancialNote[]>([])
 const isNotesModalOpen = ref(false)
 let isInitialized = false
+let syncTimer: ReturnType<typeof setInterval> | null = null
 
-function loadNotes() {
-  if (isInitialized) return
-  isInitialized = true
+function loadLocalNotes() {
   try {
     const raw = localStorage.getItem(STORAGE_NOTES_KEY)
     if (raw) {
       notes.value = JSON.parse(raw)
-      return
     }
   } catch (e) {
     // ignore
   }
-  notes.value = [...DEFAULT_NOTES]
-  saveNotes()
 }
 
-function saveNotes() {
+function saveLocalNotes() {
   try {
     localStorage.setItem(STORAGE_NOTES_KEY, JSON.stringify(notes.value))
   } catch (e) {
@@ -62,49 +35,139 @@ function saveNotes() {
   }
 }
 
+async function fetchNotesFromApi() {
+  try {
+    const res = await fetch(API_NOTES)
+    if (!res.ok) throw new Error('API notas indisponível')
+    const serverNotes: FinancialNote[] = await res.json()
+
+    // Se o banco ainda estiver vazio mas o usuário já tinha notas salvas localmente, migra para o banco
+    if (serverNotes.length === 0 && notes.value.length > 0) {
+      for (const localNote of [...notes.value].reverse()) {
+        await fetch(API_NOTES, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(localNote),
+        }).catch(() => {})
+      }
+      const resAfter = await fetch(API_NOTES)
+      if (resAfter.ok) {
+        notes.value = await resAfter.json()
+        saveLocalNotes()
+        return
+      }
+    }
+
+    notes.value = serverNotes
+    saveLocalNotes()
+  } catch (e) {
+    // Mantém cache local se offline
+  }
+}
+
+function initNotes() {
+  if (isInitialized) return
+  isInitialized = true
+  loadLocalNotes()
+  fetchNotesFromApi()
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('focus', fetchNotesFromApi)
+    window.addEventListener('online', fetchNotesFromApi)
+    if (!syncTimer) {
+      syncTimer = setInterval(() => {
+        if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+          fetchNotesFromApi()
+        }
+      }, 8000)
+    }
+  }
+}
+
 export function useNotes() {
-  loadNotes()
+  initNotes()
 
   const uncompletedCount = computed(() => {
     return notes.value.filter((n) => !n.isCompleted).length
   })
 
-  function addNote(text: string, color = '#6366f1') {
+  async function addNote(text: string, color = '#6366f1') {
     if (!text || !text.trim()) return
-    const newNote: FinancialNote = {
-      id: 'note_' + Date.now(),
+    const tempNote: FinancialNote = {
+      id: 'note_' + crypto.randomUUID().slice(0, 8),
       text: text.trim(),
       isCompleted: false,
       color,
       createdAt: new Date().toLocaleDateString('pt-BR'),
     }
-    notes.value = [newNote, ...notes.value]
-    saveNotes()
-    return newNote
+    notes.value = [tempNote, ...notes.value]
+    saveLocalNotes()
+
+    try {
+      const res = await fetch(API_NOTES, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(tempNote),
+      })
+      if (res.ok) {
+        const created: FinancialNote = await res.json()
+        notes.value = notes.value.map((n) => (n.id === tempNote.id ? created : n))
+        saveLocalNotes()
+        return created
+      }
+    } catch (e) {
+      // Mantém local caso offline
+    }
+    return tempNote
   }
 
-  function toggleNote(id: string) {
+  async function toggleNote(id: string) {
     const item = notes.value.find((n) => n.id === id)
     if (item) {
       item.isCompleted = !item.isCompleted
-      saveNotes()
+      saveLocalNotes()
+    }
+
+    try {
+      await fetch(`${API_NOTES}/${encodeURIComponent(id)}/toggle`, {
+        method: 'PATCH',
+      })
+    } catch (e) {
+      // ignore offline
     }
   }
 
-  function removeNote(id: string) {
+  async function removeNote(id: string) {
     notes.value = notes.value.filter((n) => n.id !== id)
-    saveNotes()
+    saveLocalNotes()
+
+    try {
+      await fetch(`${API_NOTES}/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      })
+    } catch (e) {
+      // ignore offline
+    }
   }
 
-  function clearCompleted() {
+  async function clearCompleted() {
     notes.value = notes.value.filter((n) => !n.isCompleted)
-    saveNotes()
+    saveLocalNotes()
+
+    try {
+      await fetch(`${API_NOTES}/completed`, {
+        method: 'DELETE',
+      })
+    } catch (e) {
+      // ignore offline
+    }
   }
 
   return {
     notes,
     isNotesModalOpen,
     uncompletedCount,
+    fetchNotes: fetchNotesFromApi,
     addNote,
     toggleNote,
     removeNote,
