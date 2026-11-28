@@ -12,6 +12,7 @@ export const WebhookController = {
       endpoint: 'POST /api/gastos',
       description: 'Endpoint para integração com Apple Pay e app Atalhos do iPhone',
       auth: 'Header x-api-key obrigatório',
+      database: db.engine,
       examplePayload: {
         valor: 'R$ 45,90',
         local: 'Starbucks',
@@ -21,9 +22,10 @@ export const WebhookController = {
   },
 
   // Processar novo gasto registrado via Apple Pay / Atalhos
-  handleApplePayGasto(req, res) {
+  async handleApplePayGasto(req, res) {
     try {
-      const { valor, amount, local, comerciante, merchant, cartao, card, categoria, category } = req.body
+      const { valor, amount, local, comerciante, merchant, cartao, card, categoria, category } =
+        req.body
 
       const rawAmount = valor !== undefined ? valor : amount
       const parsedAmount = parseMonetaryAmount(rawAmount)
@@ -41,35 +43,45 @@ export const WebhookController = {
       const cleanCartao = (cartao || card || '').trim()
 
       const description = cleanCartao ? `${cleanLocal} • ${cleanCartao}` : cleanLocal
-      const finalCategory = (categoria || category || '').trim() || inferCategoryFromMerchant(cleanLocal)
+      const finalCategory =
+        (categoria || category || '').trim() || inferCategoryFromMerchant(cleanLocal)
 
       const date = getTodayDateString()
       const id = crypto.randomUUID()
 
-      const stmt = db.prepare(`
+      await db.execute(
+        `
         INSERT INTO transactions (id, description, amount, type, category, date)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `)
-
-      stmt.run(id, description, parsedAmount, 'despesa', finalCategory, date)
+        VALUES ($1, $2, $3, $4, $5, $6)
+      `,
+        [id, description, parsedAmount, 'despesa', finalCategory, date]
+      )
 
       // Sincroniza cartão na tabela mobile_wallet se ainda não estiver cadastrado
       if (cleanCartao) {
         try {
-          const existingWallet = db.prepare('SELECT id FROM mobile_wallet WHERE wallet_name = ?').get(cleanCartao)
+          const existingWallet = await db.queryOne(
+            'SELECT id FROM mobile_wallet WHERE wallet_name = $1',
+            [cleanCartao]
+          )
           if (!existingWallet) {
             const walId = 'wal_' + crypto.randomUUID().slice(0, 8)
-            db.prepare(`
+            await db.execute(
+              `
               INSERT INTO mobile_wallet (id, wallet_name, wallet_type, card_last_digits, holder_name, balance, is_connected)
-              VALUES (?, ?, 'apple_pay', 'NFC', 'Apple Pay', 0, 1)
-            `).run(walId, cleanCartao)
+              VALUES ($1, $2, 'apple_pay', 'NFC', 'Apple Pay', 0, 1)
+            `,
+              [walId, cleanCartao]
+            )
           }
         } catch (walErr) {
           // Silencioso para não interromper a transação
         }
       }
 
-      console.log(`💳 [Apple Pay] Novo gasto registrado: "${description}" - R$ ${parsedAmount.toFixed(2)} [${finalCategory}]`)
+      console.log(
+        `💳 [Apple Pay] Novo gasto registrado: "${description}" - R$ ${parsedAmount.toFixed(2)} [${finalCategory}]`
+      )
 
       res.status(201).json({
         success: true,

@@ -3,11 +3,12 @@ import db from '../db/connection.js'
 
 export const TransactionController = {
   // Listar todas as transações ordenadas por data
-  getAll(req, res) {
+  async getAll(req, res) {
     try {
-      const stmt = db.prepare('SELECT id, description, amount, type, category, date FROM transactions ORDER BY date DESC, created_at DESC')
-      const transactions = stmt.all()
-      res.json(transactions)
+      const rows = await db.query(
+        'SELECT id, description, amount, type, category, date FROM transactions ORDER BY date DESC, created_at DESC'
+      )
+      res.json(rows.map((r) => ({ ...r, amount: Number(r.amount) })))
     } catch (error) {
       console.error('Erro ao buscar transações:', error)
       res.status(500).json({ error: 'Erro interno ao buscar transações' })
@@ -15,7 +16,7 @@ export const TransactionController = {
   },
 
   // Criar nova transação com validação
-  create(req, res) {
+  async create(req, res) {
     try {
       const { description, amount, type, category, date } = req.body
 
@@ -33,23 +34,23 @@ export const TransactionController = {
       }
 
       const id = crypto.randomUUID()
-      const stmt = db.prepare(`
+      const cleanDescription = description.trim()
+      await db.execute(
+        `
         INSERT INTO transactions (id, description, amount, type, category, date)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `)
+        VALUES ($1, $2, $3, $4, $5, $6)
+      `,
+        [id, cleanDescription, numericAmount, type, category, date]
+      )
 
-      stmt.run(id, description.trim(), numericAmount, type, category, date)
-
-      const newTransaction = {
+      res.status(201).json({
         id,
-        description: description.trim(),
+        description: cleanDescription,
         amount: numericAmount,
         type,
         category,
         date,
-      }
-
-      res.status(201).json(newTransaction)
+      })
     } catch (error) {
       console.error('Erro ao salvar transação:', error)
       res.status(500).json({ error: 'Erro interno ao salvar transação' })
@@ -57,7 +58,7 @@ export const TransactionController = {
   },
 
   // Atualizar transação existente
-  update(req, res) {
+  async update(req, res) {
     try {
       const { id } = req.params
       const { description, amount, type, category, date } = req.body
@@ -75,27 +76,28 @@ export const TransactionController = {
         return res.status(400).json({ error: 'Tipo inválido. Deve ser receita ou despesa' })
       }
 
-      const stmt = db.prepare(`
+      const cleanDescription = description.trim()
+      const result = await db.execute(
+        `
         UPDATE transactions
-        SET description = ?, amount = ?, type = ?, category = ?, date = ?
-        WHERE id = ?
-      `)
+        SET description = $1, amount = $2, type = $3, category = $4, date = $5
+        WHERE id = $6
+      `,
+        [cleanDescription, numericAmount, type, category, date, id]
+      )
 
-      const result = stmt.run(description.trim(), numericAmount, type, category, date, id)
-      if (result.changes === 0) {
+      if (result.rowCount === 0) {
         return res.status(404).json({ error: 'Transação não encontrada' })
       }
 
-      const updated = {
+      res.json({
         id,
-        description: description.trim(),
+        description: cleanDescription,
         amount: numericAmount,
         type,
         category,
         date,
-      }
-
-      res.json(updated)
+      })
     } catch (error) {
       console.error('Erro ao atualizar transação:', error)
       res.status(500).json({ error: 'Erro interno ao atualizar transação' })
@@ -103,12 +105,11 @@ export const TransactionController = {
   },
 
   // Deletar uma transação específica
-  deleteById(req, res) {
+  async deleteById(req, res) {
     try {
       const { id } = req.params
-      const stmt = db.prepare('DELETE FROM transactions WHERE id = ?')
-      const result = stmt.run(id)
-      if (result.changes === 0) {
+      const result = await db.execute('DELETE FROM transactions WHERE id = $1', [id])
+      if (result.rowCount === 0) {
         return res.status(404).json({ error: 'Transação não encontrada' })
       }
       res.json({ message: 'Transação removida com sucesso' })
@@ -119,9 +120,9 @@ export const TransactionController = {
   },
 
   // Limpar todas as transações
-  clearAll(req, res) {
+  async clearAll(req, res) {
     try {
-      db.exec('DELETE FROM transactions')
+      await db.exec('DELETE FROM transactions')
       res.json({ message: 'Todas as transações foram removidas' })
     } catch (error) {
       console.error('Erro ao limpar transações:', error)

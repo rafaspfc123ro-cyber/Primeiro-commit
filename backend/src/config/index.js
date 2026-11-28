@@ -17,3 +17,9 @@ if (fs.existsSync(envPath) && typeof process.loadEnvFile === 'function') {
 export const PORT = Number(process.env.PORT) || 3001
 export const API_SECRET_KEY = process.env.API_SECRET_KEY || 'finan_sec_applepay_2026_x9k2p'
 export const IS_VERCEL = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME)
+export const DATABASE_URL =
+  process.env.DATABASE_URL ||
+  process.env.POSTGRES_URL ||
+  process.env.POSTGRES_PRISMA_URL ||
+  ''
+export const DB_SSL = process.env.DB_SSL || ''

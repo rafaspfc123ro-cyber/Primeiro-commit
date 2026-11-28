@@ -40,6 +40,23 @@ const isCopied = ref(false)
 const syncUrl = ref('')
 const qrCodeDataUrl = ref('')
 const fileInputRef = ref<HTMLInputElement | null>(null)
+const dbStatus = ref<{ engine: 'postgresql' | 'sqlite'; persistent: boolean; isVercel: boolean } | null>(null)
+
+async function fetchDbStatus() {
+  try {
+    const res = await fetch('/api/sync/status')
+    if (res.ok) {
+      const data = await res.json()
+      dbStatus.value = {
+        engine: data.engine === 'postgresql' ? 'postgresql' : 'sqlite',
+        persistent: Boolean(data.persistent),
+        isVercel: Boolean(data.isVercel),
+      }
+    }
+  } catch {
+    dbStatus.value = null
+  }
+}
 
 async function buildSyncUrlAndQr() {
   const activeCode = syncCode.value || (await ensureLinkedProfile())
@@ -76,11 +93,16 @@ async function buildSyncUrlAndQr() {
 
 onMounted(() => {
   buildSyncUrlAndQr()
+  fetchDbStatus()
 })
 
 watch(syncCode, () => {
   buildSyncUrlAndQr()
 })
+
+async function handleManualSync() {
+  await Promise.all([reloadEverything(), fetchDbStatus()])
+}
 
 async function copyCode() {
   const val = syncCode.value || syncUrl.value
@@ -147,9 +169,13 @@ async function handleFileSelected(event: Event) {
             <div class="status-texts">
               <strong>
                 {{
-                  isBackendOnline
-                    ? 'Banco de Dados Conectado'
-                    : 'Modo Offline (Salvo no aparelho)'
+                  !isBackendOnline
+                    ? 'Modo Offline (Salvo no aparelho)'
+                    : dbStatus?.engine === 'postgresql'
+                      ? 'PostgreSQL Conectado (Persistente)'
+                      : dbStatus?.isVercel
+                        ? 'SQLite Temporário (Configure DATABASE_URL)'
+                        : 'Banco SQLite Local Conectado'
                 }}
               </strong>
               <span>
@@ -164,7 +190,7 @@ async function handleFileSelected(event: Event) {
             type="button"
             class="sync-now-btn"
             :disabled="isSyncBusy"
-            @click="reloadEverything"
+            @click="handleManualSync"
             title="Sincronizar agora"
           >
             <RefreshCw :size="15" :class="{ spinning: isSyncBusy }" />

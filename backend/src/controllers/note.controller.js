@@ -2,13 +2,11 @@ import crypto from 'node:crypto'
 import db from '../db/connection.js'
 
 export const NoteController = {
-  getAll(req, res) {
+  async getAll(req, res) {
     try {
-      const rows = db
-        .prepare(
-          'SELECT id, text, is_completed as isCompleted, color, created_at as createdAt FROM notes ORDER BY created_timestamp DESC'
-        )
-        .all()
+      const rows = await db.query(
+        'SELECT id, text, is_completed AS "isCompleted", color, created_at AS "createdAt" FROM notes ORDER BY created_timestamp DESC'
+      )
       res.json(
         rows.map((r) => ({
           ...r,
@@ -21,7 +19,7 @@ export const NoteController = {
     }
   },
 
-  create(req, res) {
+  async create(req, res) {
     try {
       const { id: bodyId, text, isCompleted = false, color = '#6366f1', createdAt } = req.body
       if (!text || !String(text).trim()) {
@@ -36,16 +34,17 @@ export const NoteController = {
       const done = isCompleted ? 1 : 0
       const dateStr = createdAt || new Date().toLocaleDateString('pt-BR')
 
-      db.prepare(
+      await db.execute(
         `
         INSERT INTO notes (id, text, is_completed, color, created_at)
-        VALUES (?, ?, ?, ?, ?)
+        VALUES ($1, $2, $3, $4, $5)
         ON CONFLICT(id) DO UPDATE SET
           text = excluded.text,
           is_completed = excluded.is_completed,
           color = excluded.color
-      `
-      ).run(id, cleanText, done, color, dateStr)
+      `,
+        [id, cleanText, done, color, dateStr]
+      )
 
       res.status(201).json({
         id,
@@ -60,16 +59,16 @@ export const NoteController = {
     }
   },
 
-  toggle(req, res) {
+  async toggle(req, res) {
     try {
       const { id } = req.params
-      const row = db.prepare('SELECT is_completed FROM notes WHERE id = ?').get(id)
+      const row = await db.queryOne('SELECT is_completed FROM notes WHERE id = $1', [id])
       if (!row) {
         return res.status(404).json({ error: 'Nota não encontrada' })
       }
 
       const nextVal = row.is_completed ? 0 : 1
-      db.prepare('UPDATE notes SET is_completed = ? WHERE id = ?').run(nextVal, id)
+      await db.execute('UPDATE notes SET is_completed = $1 WHERE id = $2', [nextVal, id])
       res.json({ id, isCompleted: Boolean(nextVal) })
     } catch (error) {
       console.error('Erro ao alternar nota:', error)
@@ -77,9 +76,9 @@ export const NoteController = {
     }
   },
 
-  clearCompleted(req, res) {
+  async clearCompleted(req, res) {
     try {
-      db.exec('DELETE FROM notes WHERE is_completed = 1')
+      await db.execute('DELETE FROM notes WHERE is_completed = 1')
       res.json({ message: 'Notas concluídas removidas com sucesso' })
     } catch (error) {
       console.error('Erro ao limpar notas concluídas:', error)
@@ -87,11 +86,11 @@ export const NoteController = {
     }
   },
 
-  remove(req, res) {
+  async remove(req, res) {
     try {
       const { id } = req.params
-      const result = db.prepare('DELETE FROM notes WHERE id = ?').run(id)
-      if (result.changes === 0) {
+      const result = await db.execute('DELETE FROM notes WHERE id = $1', [id])
+      if (result.rowCount === 0) {
         return res.status(404).json({ error: 'Nota não encontrada' })
       }
       res.json({ message: 'Nota removida com sucesso' })

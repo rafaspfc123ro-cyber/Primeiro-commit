@@ -3,11 +3,12 @@ import db from '../db/connection.js'
 
 export const CategoryController = {
   // Listar todas as categorias com seus emojis, orçamentos padrão e cores
-  getAll(req, res) {
+  async getAll(req, res) {
     try {
-      const stmt = db.prepare('SELECT id, label, emoji, default_type as defaultType, default_budget as defaultBudget, color FROM categories ORDER BY created_at ASC')
-      const categories = stmt.all()
-      res.json(categories)
+      const rows = await db.query(
+        'SELECT id, label, emoji, default_type AS "defaultType", default_budget AS "defaultBudget", color FROM categories ORDER BY created_at ASC'
+      )
+      res.json(rows.map((r) => ({ ...r, defaultBudget: Number(r.defaultBudget) })))
     } catch (error) {
       console.error('Erro ao buscar categorias:', error)
       res.status(500).json({ error: 'Erro interno ao buscar categorias' })
@@ -15,7 +16,7 @@ export const CategoryController = {
   },
 
   // Criar nova meta / categoria dinamicamente
-  create(req, res) {
+  async create(req, res) {
     try {
       const { label, emoji, defaultType = 'despesa', defaultBudget = 0, color = '#6366f1' } = req.body
       if (!label || !label.trim()) {
@@ -27,24 +28,30 @@ export const CategoryController = {
       const numBudget = Number(defaultBudget) || 0
       const id = 'cat_' + crypto.randomUUID().slice(0, 8)
 
-      const stmtCat = db.prepare(`
-        INSERT INTO categories (id, label, emoji, default_type, default_budget, color)
-        VALUES (?, ?, ?, ?, ?, ?)
-        ON CONFLICT(label) DO UPDATE SET
-          emoji = excluded.emoji,
-          default_budget = excluded.default_budget,
-          color = excluded.color
-      `)
-      stmtCat.run(id, trimmedLabel, cleanEmoji, defaultType, numBudget, color)
+      await db.transaction(async (tx) => {
+        await tx.execute(
+          `
+          INSERT INTO categories (id, label, emoji, default_type, default_budget, color)
+          VALUES ($1, $2, $3, $4, $5, $6)
+          ON CONFLICT(label) DO UPDATE SET
+            emoji = excluded.emoji,
+            default_budget = excluded.default_budget,
+            color = excluded.color
+        `,
+          [id, trimmedLabel, cleanEmoji, defaultType, numBudget, color]
+        )
 
-      if (defaultType === 'despesa') {
-        const stmtBudget = db.prepare(`
-          INSERT INTO category_budgets (category, amount)
-          VALUES (?, ?)
-          ON CONFLICT(category) DO UPDATE SET amount = excluded.amount
-        `)
-        stmtBudget.run(trimmedLabel, numBudget)
-      }
+        if (defaultType === 'despesa') {
+          await tx.execute(
+            `
+            INSERT INTO category_budgets (category, amount)
+            VALUES ($1, $2)
+            ON CONFLICT(category) DO UPDATE SET amount = excluded.amount
+          `,
+            [trimmedLabel, numBudget]
+          )
+        }
+      })
 
       res.status(201).json({
         id,
@@ -61,7 +68,7 @@ export const CategoryController = {
   },
 
   // Editar meta/categoria (renomear, alterar emoji, cor, orçamento)
-  update(req, res) {
+  async update(req, res) {
     try {
       const oldLabel = decodeURIComponent(req.params.label)
       const { label, emoji, defaultBudget, color } = req.body
@@ -71,25 +78,42 @@ export const CategoryController = {
       const newBudget = Number(defaultBudget) || 0
       const newColor = color || '#6366f1'
 
-      const stmtCat = db.prepare(`
-        UPDATE categories
-        SET label = ?, emoji = ?, default_budget = ?, color = ?
-        WHERE label = ?
-      `)
-      const resCat = stmtCat.run(newLabel, newEmoji, newBudget, newColor, oldLabel)
-      if (resCat.changes === 0) {
+      const updated = await db.transaction(async (tx) => {
+        const resCat = await tx.execute(
+          `
+          UPDATE categories
+          SET label = $1, emoji = $2, default_budget = $3, color = $4
+          WHERE label = $5
+        `,
+          [newLabel, newEmoji, newBudget, newColor, oldLabel]
+        )
+
+        if (resCat.rowCount === 0) {
+          return false
+        }
+
+        await tx.execute('DELETE FROM category_budgets WHERE category = $1', [oldLabel])
+        await tx.execute(
+          `
+          INSERT INTO category_budgets (category, amount)
+          VALUES ($1, $2)
+          ON CONFLICT(category) DO UPDATE SET amount = excluded.amount
+        `,
+          [newLabel, newBudget]
+        )
+
+        if (newLabel !== oldLabel) {
+          await tx.execute('UPDATE transactions SET category = $1 WHERE category = $2', [
+            newLabel,
+            oldLabel,
+          ])
+        }
+
+        return true
+      })
+
+      if (!updated) {
         return res.status(404).json({ error: 'Meta/Categoria não encontrada' })
-      }
-
-      db.prepare('DELETE FROM category_budgets WHERE category = ?').run(oldLabel)
-      db.prepare(`
-        INSERT INTO category_budgets (category, amount)
-        VALUES (?, ?)
-        ON CONFLICT(category) DO UPDATE SET amount = excluded.amount
-      `).run(newLabel, newBudget)
-
-      if (newLabel !== oldLabel) {
-        db.prepare('UPDATE transactions SET category = ? WHERE category = ?').run(newLabel, oldLabel)
       }
 
       res.json({
@@ -105,12 +129,14 @@ export const CategoryController = {
   },
 
   // Excluir categoria / meta
-  remove(req, res) {
+  async remove(req, res) {
     try {
       const label = decodeURIComponent(req.params.label)
-      db.prepare('DELETE FROM categories WHERE label = ?').run(label)
-      db.prepare('DELETE FROM category_budgets WHERE category = ?').run(label)
-      db.prepare("UPDATE transactions SET category = 'Outros' WHERE category = ?").run(label)
+      await db.transaction(async (tx) => {
+        await tx.execute('DELETE FROM categories WHERE label = $1', [label])
+        await tx.execute('DELETE FROM category_budgets WHERE category = $1', [label])
+        await tx.execute("UPDATE transactions SET category = 'Outros' WHERE category = $1", [label])
+      })
       res.json({ message: 'Meta/Categoria removida com sucesso' })
     } catch (error) {
       console.error('Erro ao excluir categoria/meta:', error)
