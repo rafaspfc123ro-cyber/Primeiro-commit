@@ -162,25 +162,12 @@ html[data-theme='light'] .drag-handle {
   background: rgba(15, 23, 42, 0.2) !important;
 }
 
-html[data-theme='light'] .metric-box {
-  background: rgba(255, 255, 255, 0.65) !important;
-  border-color: var(--card-border) !important;
-}
-
-html[data-theme='light'] .privacy-eye-btn {
-  background: rgba(15, 23, 42, 0.06) !important;
-  color: var(--text-secondary) !important;
-}
-
-html[data-theme='light'] .status-tag.tag-normal,
-html[data-theme='light'] .income-color,
 html[data-theme='light'] .recent-val.receita,
 html[data-theme='light'] .item-amount.receita,
 html[data-theme='light'] .val-positive {
   color: #059669 !important;
 }
 
-html[data-theme='light'] .expense-color,
 html[data-theme='light'] .recent-val.despesa,
 html[data-theme='light'] .val-negative {
   color: #e11d48 !important;
@@ -190,16 +177,42 @@ html[data-theme='light'] .item-amount.despesa {
   color: #0f172a !important;
 }
 
-html[data-theme='light'] .investment-color {
-  color: #0284c7 !important;
-}
-
-html[data-theme='light'] .general-color {
-  color: #d97706 !important;
+html[data-theme='light'] .deduction-healthy {
+  background: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.95) !important;
 }
 
 html[data-theme='light'] .deduction-title {
   color: var(--text-primary) !important;
+}
+
+html[data-theme='light'] .deduction-healthy .deduction-subtitle {
+  color: #475569 !important;
+}
+
+html[data-theme='light'] .deduction-healthy .deduction-amount {
+  color: var(--color-primary-dark) !important;
+}
+
+html[data-theme='light'] .deduction-healthy .deduction-chevron {
+  color: #64748b !important;
+}
+
+html[data-theme='light'] .deduction-alert {
+  background: #fff1f2 !important;
+  border-color: #fda4af !important;
+}
+
+html[data-theme='light'] .deduction-alert .deduction-title {
+  color: #be123c !important;
+}
+
+html[data-theme='light'] .deduction-alert .deduction-subtitle {
+  color: #9f1239 !important;
+}
+
+html[data-theme='light'] .deduction-alert .deduction-amount {
+  color: #e11d48 !important;
 }
 
 /* Ajustes responsivos globais para Bottom Sheets e Modais (Mobile First) */

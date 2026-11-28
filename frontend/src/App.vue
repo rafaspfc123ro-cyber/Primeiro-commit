@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onMounted, watch } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 import {
   Wallet,
@@ -32,6 +32,7 @@ const {
   transactions,
   budgets,
   categoryBudgetsSummary,
+  balance,
   isLoading,
   isBackendOnline,
   pendingSyncCount,
@@ -46,12 +47,21 @@ const {
   removeTransaction,
 } = useTransactions()
 
-const { isThemeModalOpen, initTheme } = useTheme()
+const { isThemeModalOpen, initTheme, syncAccentByBalance } = useTheme()
 const { isNotesModalOpen, uncompletedCount } = useNotes()
 const { isSyncModalOpen, syncCode, initDeviceSync } = useDeviceSync()
 
+watch(
+  balance,
+  (val) => {
+    syncAccentByBalance(val)
+  },
+  { immediate: true }
+)
+
 onMounted(() => {
   initTheme()
+  syncAccentByBalance(balance.value)
   initDeviceSync()
 })
 </script>

@@ -73,49 +73,61 @@ export async function initDatabaseSchema(db) {
 
   // Tabela transactions inicia vazia para não reinserir lançamentos de exemplo após limpeza
 
-  // Popula orçamentos padrões caso a tabela esteja vazia
-  const budgetCount = await db.queryOne('SELECT COUNT(*) AS count FROM category_budgets')
-  if (Number(budgetCount?.count || 0) === 0) {
-    const defaultBudgets = [
-      ['Moradia', 2000.0],
-      ['Alimentação', 1200.0],
-      ['Transporte', 500.0],
-      ['Lazer', 400.0],
-      ['Saúde', 350.0],
-      ['Educação', 300.0],
-      ['Outros', 250.0],
-    ]
-    for (const row of defaultBudgets) {
-      await db.execute(
-        `INSERT INTO category_budgets (category, amount)
-         VALUES ($1, $2)
-         ON CONFLICT(category) DO NOTHING`,
-        row
-      )
-    }
-  }
+  // Executa seed inicial de categorias/orçamentos apenas uma vez na criação do banco
+  const seedFlag = await db.queryOne(
+    "SELECT value FROM app_settings WHERE key = 'initial_seed_done'"
+  )
 
-  // Popula categorias padrões caso a tabela esteja vazia
-  const categoriesCount = await db.queryOne('SELECT COUNT(*) AS count FROM categories')
-  if (Number(categoriesCount?.count || 0) === 0) {
-    const defaultCats = [
-      ['cat_salario', 'Salário', '💼', 'receita', 0, '#10b981'],
-      ['cat_investimentos', 'Investimentos', '📈', 'receita', 0, '#38bdf8'],
-      ['cat_moradia', 'Moradia', '🏠', 'despesa', 2000, '#6366f1'],
-      ['cat_alimentacao', 'Alimentação', '🍔', 'despesa', 1200, '#f59e0b'],
-      ['cat_transporte', 'Transporte', '🚗', 'despesa', 500, '#ec4899'],
-      ['cat_lazer', 'Lazer', '🎮', 'despesa', 400, '#8b5cf6'],
-      ['cat_saude', 'Saúde', '💊', 'despesa', 350, '#14b8a6'],
-      ['cat_educacao', 'Educação', '📚', 'despesa', 300, '#3b82f6'],
-      ['cat_outros', 'Outros', '📦', 'despesa', 250, '#94a3b8'],
-    ]
-    for (const row of defaultCats) {
-      await db.execute(
-        `INSERT INTO categories (id, label, emoji, default_type, default_budget, color)
-         VALUES ($1, $2, $3, $4, $5, $6)
-         ON CONFLICT(id) DO NOTHING`,
-        row
-      )
+  if (!seedFlag) {
+    const categoriesCount = await db.queryOne('SELECT COUNT(*) AS count FROM categories')
+    const budgetCount = await db.queryOne('SELECT COUNT(*) AS count FROM category_budgets')
+
+    if (Number(categoriesCount?.count || 0) === 0) {
+      const defaultCats = [
+        ['cat_salario', 'Salário', '💼', 'receita', 0, '#10b981'],
+        ['cat_investimentos', 'Investimentos', '📈', 'receita', 0, '#38bdf8'],
+        ['cat_moradia', 'Moradia', '🏠', 'despesa', 2000, '#6366f1'],
+        ['cat_alimentacao', 'Alimentação', '🍔', 'despesa', 1200, '#f59e0b'],
+        ['cat_transporte', 'Transporte', '🚗', 'despesa', 500, '#ec4899'],
+        ['cat_lazer', 'Lazer', '🎮', 'despesa', 400, '#8b5cf6'],
+        ['cat_saude', 'Saúde', '💊', 'despesa', 350, '#14b8a6'],
+        ['cat_educacao', 'Educação', '📚', 'despesa', 300, '#3b82f6'],
+        ['cat_outros', 'Outros', '📦', 'despesa', 250, '#94a3b8'],
+      ]
+      for (const row of defaultCats) {
+        await db.execute(
+          `INSERT INTO categories (id, label, emoji, default_type, default_budget, color)
+           VALUES ($1, $2, $3, $4, $5, $6)
+           ON CONFLICT(id) DO NOTHING`,
+          row
+        )
+      }
+
+      if (Number(budgetCount?.count || 0) === 0) {
+        const defaultBudgets = [
+          ['Moradia', 2000.0],
+          ['Alimentação', 1200.0],
+          ['Transporte', 500.0],
+          ['Lazer', 400.0],
+          ['Saúde', 350.0],
+          ['Educação', 300.0],
+          ['Outros', 250.0],
+        ]
+        for (const row of defaultBudgets) {
+          await db.execute(
+            `INSERT INTO category_budgets (category, amount)
+             VALUES ($1, $2)
+             ON CONFLICT(category) DO NOTHING`,
+            row
+          )
+        }
+      }
     }
+
+    await db.execute(
+      `INSERT INTO app_settings (key, value)
+       VALUES ('initial_seed_done', 'true')
+       ON CONFLICT(key) DO NOTHING`
+    )
   }
 }

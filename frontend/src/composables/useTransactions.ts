@@ -355,9 +355,12 @@ export function useTransactions() {
     return totalIncome.value - budgetExpense.value
   })
 
-  // Total geral orçado (soma das metas das categorias de despesas)
+  // Total geral orçado (soma das metas das categorias de despesas ativas)
   const totalBudget = computed(() => {
-    return Object.values(budgets.value).reduce((acc, val) => acc + (val || 0), 0)
+    return expenseCategories.value.reduce((acc, cat) => {
+      const val = budgets.value[cat.label] ?? cat.defaultBudget ?? 0
+      return acc + (Number(val) || 0)
+    }, 0)
   })
 
   // Saldo restante do orçamento geral (Orçado - Gasto no orçamento)

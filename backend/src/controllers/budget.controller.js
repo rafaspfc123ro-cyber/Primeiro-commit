@@ -1,10 +1,15 @@
 import db from '../db/connection.js'
 
 export const BudgetController = {
-  // Listar todos os orçamentos por categoria
+  // Listar apenas orçamentos vinculados a categorias ativas de despesa
   async getAll(req, res) {
     try {
-      const rows = await db.query('SELECT category, amount FROM category_budgets')
+      const rows = await db.query(
+        `SELECT cb.category, cb.amount
+         FROM category_budgets cb
+         INNER JOIN categories c ON c.label = cb.category
+         WHERE c.default_type = 'despesa'`
+      )
       res.json(rows.map((r) => ({ ...r, amount: Number(r.amount) })))
     } catch (error) {
       console.error('Erro ao buscar orçamentos:', error)

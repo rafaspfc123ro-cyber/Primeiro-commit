@@ -1,19 +1,18 @@
 <script setup lang="ts">
-import { X, Moon, Sun, Zap, Check, Palette } from 'lucide-vue-next'
-import { useTheme, type ThemeMode, type ThemeAccent } from '../composables/useTheme'
+import { X, Moon, Sun, Zap, Check, Palette, TrendingUp } from 'lucide-vue-next'
+import { useTheme, type ThemeMode } from '../composables/useTheme'
+import { useTransactions } from '../composables/useTransactions'
+import { formatCurrency } from '../utils/formatters'
 
 const emit = defineEmits<{
   (e: 'close'): void
 }>()
 
-const { currentMode, currentAccent, accentOptions, setMode, setAccent } = useTheme()
+const { currentMode, currentScaleId, currentScale, balanceScales, setMode } = useTheme()
+const { balance } = useTransactions()
 
 function handleSelectMode(m: ThemeMode) {
   setMode(m)
-}
-
-function handleSelectAccent(a: ThemeAccent) {
-  setAccent(a)
 }
 </script>
 
@@ -30,8 +29,8 @@ function handleSelectAccent(a: ThemeAccent) {
             <Palette :size="20" />
           </div>
           <div>
-            <h3>Cores e Modo do App</h3>
-            <p>Personalize a aparência e tons do seu app</p>
+            <h3>Aparência & Escala de Saldo</h3>
+            <p>A cor do app muda automaticamente pela Sobra (Conta)</p>
           </div>
         </div>
         <button class="close-btn" @click="emit('close')">
@@ -103,29 +102,42 @@ function handleSelectAccent(a: ThemeAccent) {
           </div>
         </div>
 
-        <!-- 2. Cor de Destaque (Accent Palette) -->
+        <!-- 2. Escala Automática por Sobra (Conta) -->
         <div class="section-box">
-          <span class="section-title">Cor de Destaque</span>
-          <div class="accents-grid">
-            <button
-              v-for="opt in accentOptions"
-              :key="opt.id"
-              type="button"
-              class="accent-card"
-              :class="{ active: currentAccent === opt.id }"
-              @click="handleSelectAccent(opt.id)"
+          <div class="scale-header-row">
+            <span class="section-title">Escala por Sobra (Conta)</span>
+            <span class="current-balance-pill">
+              <TrendingUp :size="12" />
+              {{ formatCurrency(balance) }}
+            </span>
+          </div>
+
+          <div class="scales-list">
+            <div
+              v-for="scale in balanceScales"
+              :key="scale.id"
+              class="scale-row"
+              :class="{ active: currentScaleId === scale.id }"
             >
-              <div class="color-preview" :style="{ background: opt.gradient }">
-                <Check v-if="currentAccent === opt.id" :size="16" class="check-icon" />
+              <div class="scale-left">
+                <div class="color-preview" :style="{ background: scale.gradient }">
+                  <Check v-if="currentScaleId === scale.id" :size="14" class="check-icon" />
+                </div>
+                <div class="scale-info">
+                  <span class="scale-name">{{ scale.name }}</span>
+                  <span class="scale-range">{{ scale.rangeLabel }}</span>
+                </div>
               </div>
-              <span class="accent-name">{{ opt.name }}</span>
-            </button>
+              <span v-if="currentScaleId === scale.id" class="active-scale-badge">
+                {{ currentScale.badgeLabel }}
+              </span>
+            </div>
           </div>
         </div>
 
         <!-- Botão Concluir -->
         <button type="button" class="done-btn" @click="emit('close')">
-          Concluir Personalização
+          Concluir
         </button>
       </div>
     </div>
@@ -255,6 +267,26 @@ function handleSelectAccent(a: ThemeAccent) {
   letter-spacing: 0.05em;
 }
 
+.scale-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.current-balance-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  background: var(--primary-subtle);
+  color: var(--color-primary);
+  border: 1px solid var(--primary-border);
+}
+
 /* Modes Grid */
 .modes-grid {
   display: grid;
@@ -344,46 +376,48 @@ function handleSelectAccent(a: ThemeAccent) {
   justify-content: center;
 }
 
-/* Accents Grid */
-.accents-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.5rem;
-}
-
-@media (min-width: 360px) {
-  .accents-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.55rem;
-  }
-}
-
-.accent-card {
-  background: var(--card-tinted-bg, rgba(255, 255, 255, 0.04));
-  border: 1.5px solid var(--card-border, rgba(255, 255, 255, 0.08));
-  border-radius: 16px;
-  padding: 0.75rem 0.4rem;
+/* Balance Scales List */
+.scales-list {
   display: flex;
   flex-direction: column;
-  align-items: center;
   gap: 0.45rem;
-  cursor: pointer;
+}
+
+.scale-row {
+  background: var(--card-tinted-bg, rgba(255, 255, 255, 0.04));
+  border: 1.5px solid var(--card-border, rgba(255, 255, 255, 0.08));
+  border-radius: 14px;
+  padding: 0.6rem 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  opacity: 0.72;
   transition: all 0.2s;
 }
 
-.accent-card.active {
-  border-color: var(--color-primary, #6366f1);
-  background: var(--primary-subtle, rgba(99, 102, 241, 0.12));
+.scale-row.active {
+  opacity: 1;
+  border-color: var(--color-primary);
+  background: var(--primary-subtle);
+}
+
+.scale-left {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
 }
 
 .color-preview {
-  width: 34px;
-  height: 34px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+  flex-shrink: 0;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25);
 }
 
 .check-icon {
@@ -391,15 +425,36 @@ function handleSelectAccent(a: ThemeAccent) {
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
 }
 
-.accent-name {
-  font-size: 0.72rem;
-  font-weight: 600;
+.scale-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.scale-name {
+  font-size: 0.8rem;
+  font-weight: 700;
   color: var(--text-primary, #ffffff);
-  text-align: center;
+}
+
+.scale-range {
+  font-size: 0.68rem;
+  color: var(--text-secondary, #94a3b8);
+}
+
+.active-scale-badge {
+  font-size: 0.62rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  padding: 0.18rem 0.5rem;
+  border-radius: 999px;
+  background: var(--color-primary);
+  color: #ffffff;
+  flex-shrink: 0;
 }
 
 .done-btn {
-  margin-top: 0.5rem;
+  margin-top: 0.25rem;
   padding: 1rem;
   border-radius: 999px;
   font-size: 0.95rem;

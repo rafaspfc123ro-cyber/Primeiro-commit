@@ -9,16 +9,16 @@ import {
   ChevronRight,
   Clock,
   Plus,
-  Smartphone,
-  StickyNote,
   TrendingUp,
   Wallet,
   Layers,
-  Link2,
 } from 'lucide-vue-next'
 import AnimatedCounter from './AnimatedCounter.vue'
 import { formatCurrency, formatDate } from '../utils/formatters'
+import { useTheme } from '../composables/useTheme'
 import type { Transaction } from '../types/transaction'
+
+const { currentScaleId, currentScale, balanceScales } = useTheme()
 
 defineProps<{
   balance: number
@@ -33,9 +33,6 @@ defineProps<{
   isTotalOverBudget: boolean
   isPrivate: boolean
   recentTransactions?: Transaction[]
-  connectedWalletsCount?: number
-  notesCount?: number
-  syncCode?: string
 }>()
 
 const emit = defineEmits<{
@@ -43,10 +40,6 @@ const emit = defineEmits<{
   (e: 'openModal'): void
   (e: 'openBudgetModal'): void
   (e: 'openMovementsModal'): void
-  (e: 'openWalletModal'): void
-  (e: 'openNotesModal'): void
-  (e: 'openThemeModal'): void
-  (e: 'openSyncModal'): void
 }>()
 </script>
 
@@ -55,16 +48,17 @@ const emit = defineEmits<{
     <div class="home-primary-column">
       <!-- Card Principal: Conta FINANCONTROL -->
       <div class="account-card" :class="{ 'is-overbudget': isTotalOverBudget }">
-      <!-- Radial Glow Decorativo -->
-      <div class="card-glow" :class="{ 'glow-alert': isTotalOverBudget }"></div>
-
-      <!-- Linha do Título: Nome e Olho de Privacidade -->
+        <!-- Linha do Título: Nome e Olho de Privacidade -->
       <div class="card-header-row">
         <div class="brand-title-wrap">
           <div class="brand-badge-dot"></div>
           <span class="account-title">Conta FINANCONTROL</span>
-          <span class="status-tag" :class="isTotalOverBudget ? 'tag-alert' : 'tag-normal'">
-            {{ isTotalOverBudget ? 'Limite Excedido' : 'Ativa' }}
+          <span
+            class="status-tag"
+            :class="isTotalOverBudget ? 'tag-alert' : 'tag-normal'"
+            :style="!isTotalOverBudget ? { color: currentScale.colorDark } : undefined"
+          >
+            {{ isTotalOverBudget ? 'Limite Excedido' : currentScale.badgeLabel }}
           </span>
         </div>
 
@@ -93,6 +87,22 @@ const emit = defineEmits<{
         <span v-if="!isPrivate && totalInvestment > 0" class="investment-deduction-hint">
           Salário ({{ formatCurrency(totalSalary) }}) − Invest. ({{ formatCurrency(totalInvestment) }})
         </span>
+
+        <!-- Barra de Escala Condicional por Sobra (Conta) -->
+        <div class="balance-scale-bar-wrap" :title="`Escala atual: ${currentScale.name} (${currentScale.rangeLabel})`">
+          <div class="balance-scale-segments">
+            <span
+              v-for="scale in balanceScales"
+              :key="scale.id"
+              class="scale-segment"
+              :class="{ active: currentScaleId === scale.id }"
+              :style="{ backgroundColor: scale.color }"
+            ></span>
+          </div>
+          <span class="scale-tier-label">
+            {{ currentScale.name }} • {{ currentScale.rangeLabel }}
+          </span>
+        </div>
       </div>
 
       <!-- Bloco 1: Gasto no orçamento, Investimento e Gasto Geral -->
@@ -203,80 +213,6 @@ const emit = defineEmits<{
         </div>
       </div>
     </div>
-
-    <!-- Atalhos Rápidos (Grade responsiva: 1 coluna no celular, 2 colunas em telas médias/grandes) -->
-    <div class="shortcuts-grid">
-      <!-- Card de Acesso Rápido às Metas (Orçamento por Categoria) -->
-      <div class="quick-link-card" @click="emit('openBudgetModal')">
-        <div class="quick-link-left">
-          <div class="quick-icon-wrap">
-            <Target :size="20" :stroke-width="2.2" />
-          </div>
-          <div class="quick-link-text">
-            <span class="quick-link-title">Orçamento por Categoria</span>
-            <span class="quick-link-sub">Ver metas, limites e abatimento por categoria</span>
-          </div>
-        </div>
-        <ChevronRight :size="18" class="quick-link-chevron" />
-      </div>
-
-      <!-- Card de Acesso Rápido à Carteira do Celular -->
-      <div class="quick-link-card wallet-shortcut" @click="emit('openWalletModal')">
-        <div class="quick-link-left">
-          <div class="quick-icon-wrap wallet-icon">
-            <Smartphone :size="20" :stroke-width="2.2" />
-          </div>
-          <div class="quick-link-text">
-            <div class="title-with-badge">
-              <span class="quick-link-title">Carteira do Celular</span>
-              <span class="wallet-badge" :class="(connectedWalletsCount || 0) > 0 ? 'active' : 'idle'">
-                {{ (connectedWalletsCount || 0) > 0 ? 'Conectada' : 'Vincular' }}
-              </span>
-            </div>
-            <span class="quick-link-sub">Google Wallet, Apple Pay e cartões aproximados</span>
-          </div>
-        </div>
-        <ChevronRight :size="18" class="quick-link-chevron" />
-      </div>
-
-      <!-- Card de Acesso Rápido às Notas & Lembretes -->
-      <div class="quick-link-card notes-shortcut" @click="emit('openNotesModal')">
-        <div class="quick-link-left">
-          <div class="quick-icon-wrap notes-icon">
-            <StickyNote :size="20" :stroke-width="2.2" />
-          </div>
-          <div class="quick-link-text">
-            <div class="title-with-badge">
-              <span class="quick-link-title">Notas & Lembretes</span>
-              <span class="notes-badge" v-if="notesCount !== undefined && notesCount > 0">
-                {{ notesCount }} {{ notesCount === 1 ? 'pendente' : 'pendentes' }}
-              </span>
-            </div>
-            <span class="quick-link-sub">Lembretes de contas, metas e anotações rápidas</span>
-          </div>
-        </div>
-        <ChevronRight :size="18" class="quick-link-chevron" />
-      </div>
-
-      <!-- Card de Acesso Rápido: Vincular Celular & PC / Backup -->
-      <div class="quick-link-card sync-shortcut" @click="emit('openSyncModal')">
-        <div class="quick-link-left">
-          <div class="quick-icon-wrap">
-            <Link2 :size="20" :stroke-width="2.2" />
-          </div>
-          <div class="quick-link-text">
-            <div class="title-with-badge">
-              <span class="quick-link-title">Vincular Celular & PC</span>
-              <span class="wallet-badge active" v-if="syncCode">
-                {{ syncCode }}
-              </span>
-            </div>
-            <span class="quick-link-sub">QR Code direto, histórico em tempo real e backup</span>
-          </div>
-        </div>
-        <ChevronRight :size="18" class="quick-link-chevron" />
-      </div>
-    </div>
     </div>
 
     <!-- Card de Últimas Movimentações (Extrato Rápido) -->
@@ -339,48 +275,30 @@ const emit = defineEmits<{
   min-width: 0;
 }
 
-.shortcuts-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.75rem;
-  min-width: 0;
-}
-
-/* Card Principal: Conta FINANCONTROL */
+/* Card Principal: Conta FINANCONTROL (cor forte com degradê suave do tema) */
 .account-card {
   position: relative;
   width: 100%;
   min-width: 0;
-  background: var(--account-card-bg, linear-gradient(135deg, #111827 0%, #1a2234 50%, #0f172a 100%));
-  border: 1px solid var(--primary-border, rgba(255, 255, 255, 0.1));
+  background: linear-gradient(
+    135deg,
+    var(--color-primary, #f97316) 0%,
+    var(--color-primary-dark, #c2410c) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 22px;
   padding: 1.15rem 1rem 1.05rem;
-  color: var(--text-primary, #ffffff);
+  color: #ffffff;
   overflow: hidden;
-  box-shadow: var(--card-shadow);
+  box-shadow: 0 14px 30px -6px var(--primary-glow, rgba(0, 0, 0, 0.3));
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .account-card.is-overbudget {
-  border-color: rgba(244, 63, 94, 0.35);
+  border-color: rgba(244, 63, 94, 0.7);
   box-shadow:
-    0 18px 45px -4px rgba(0, 0, 0, 0.65),
-    0 0 20px rgba(244, 63, 94, 0.15);
-}
-
-.card-glow {
-  position: absolute;
-  top: -40px;
-  right: -40px;
-  width: 150px;
-  height: 150px;
-  background: var(--card-glow-bg, radial-gradient(circle, rgba(99, 102, 241, 0.25) 0%, transparent 70%));
-  border-radius: 50%;
-  pointer-events: none;
-}
-
-.card-glow.glow-alert {
-  background: radial-gradient(circle, rgba(244, 63, 94, 0.3) 0%, transparent 70%);
+    0 18px 45px -4px rgba(0, 0, 0, 0.45),
+    0 0 20px rgba(244, 63, 94, 0.25);
 }
 
 /* Header Row */
@@ -401,15 +319,15 @@ const emit = defineEmits<{
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--color-primary, #6366f1);
-  box-shadow: 0 0 10px var(--color-primary, rgba(99, 102, 241, 0.9));
+  background: #ffffff;
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.8);
 }
 
 .account-title {
   font-size: 0.92rem;
   font-weight: 800;
   letter-spacing: -0.01em;
-  color: var(--text-primary, #ffffff);
+  color: #ffffff;
 }
 
 .status-tag {
@@ -421,31 +339,29 @@ const emit = defineEmits<{
 }
 
 .tag-normal {
-  background: rgba(16, 185, 129, 0.15);
-  color: #34d399;
-  border: 1px solid rgba(16, 185, 129, 0.25);
+  background: #ffffff;
+  color: #059669;
 }
 
 .tag-alert {
-  background: rgba(244, 63, 94, 0.18);
-  color: #fb7185;
-  border: 1px solid rgba(244, 63, 94, 0.35);
+  background: #fff1f2;
+  color: #e11d48;
 }
 
 .privacy-eye-btn {
-  color: #94a3b8;
+  color: #ffffff;
   padding: 0.3rem;
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.22);
   transition: all 0.2s;
 }
 
 .privacy-eye-btn:hover {
   color: #ffffff;
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.32);
 }
 
 /* Balance Section */
@@ -456,7 +372,7 @@ const emit = defineEmits<{
 .balance-subtitle {
   font-size: 0.72rem;
   font-weight: 600;
-  color: var(--text-secondary, #94a3b8);
+  color: rgba(255, 255, 255, 0.9);
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
@@ -470,7 +386,7 @@ const emit = defineEmits<{
   font-weight: 800;
   letter-spacing: -0.03em;
   line-height: 1.15;
-  color: var(--text-primary, #ffffff);
+  color: #ffffff;
 }
 
 .investment-deduction-hint {
@@ -478,8 +394,8 @@ const emit = defineEmits<{
   margin-top: 0.3rem;
   font-size: clamp(0.62rem, 2.2vw, 0.72rem);
   font-weight: 600;
-  color: var(--text-secondary, #94a3b8);
-  background: var(--bg-row-subtle, rgba(255, 255, 255, 0.05));
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.2);
   padding: 0.16rem 0.5rem;
   border-radius: 999px;
   max-width: 100%;
@@ -489,8 +405,44 @@ const emit = defineEmits<{
 .masked-balance-text {
   font-size: clamp(1.55rem, 6.5vw, 2.2rem);
   font-weight: 800;
-  color: var(--text-secondary, #94a3b8);
+  color: rgba(255, 255, 255, 0.92);
   letter-spacing: 0.08em;
+}
+
+.balance-scale-bar-wrap {
+  margin-top: 0.65rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.32rem;
+}
+
+.balance-scale-segments {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.22);
+}
+
+.scale-segment {
+  height: 6px;
+  border-radius: 999px;
+  opacity: 0.4;
+  transition: all 0.25s ease;
+}
+
+.scale-segment.active {
+  opacity: 1;
+  box-shadow: 0 0 0 1.5px #ffffff;
+  transform: scaleY(1.2);
+}
+
+.scale-tier-label {
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.9);
+  letter-spacing: 0.01em;
 }
 
 /* Metrics Grid: 1 col (<300px), 2 cols (<375px), 3 cols (>=375px) */
@@ -499,7 +451,7 @@ const emit = defineEmits<{
   grid-template-columns: minmax(0, 1fr);
   gap: 0.45rem;
   padding-top: 0.85rem;
-  border-top: 1px solid var(--card-border, rgba(255, 255, 255, 0.08));
+  border-top: 1px solid rgba(255, 255, 255, 0.25);
 }
 
 @media (min-width: 300px) and (max-width: 374px) {
@@ -524,8 +476,9 @@ const emit = defineEmits<{
 }
 
 .metric-box {
-  background: var(--bg-row-subtle, rgba(255, 255, 255, 0.04));
-  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.06));
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(6px);
   border-radius: 14px;
   padding: 0.52rem 0.48rem;
   display: flex;
@@ -548,37 +501,23 @@ const emit = defineEmits<{
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
 }
 
-.metric-icon-wrap.income {
-  background: rgba(16, 185, 129, 0.15);
-  color: #10b981;
-}
-
-.metric-icon-wrap.expense {
-  background: rgba(244, 63, 94, 0.15);
-  color: #f43f5e;
-}
-
-.metric-icon-wrap.investment {
-  background: rgba(56, 189, 248, 0.18);
-  color: #38bdf8;
-}
-
-.metric-icon-wrap.general {
-  background: rgba(245, 158, 11, 0.18);
-  color: #fbbf24;
-}
-
+.metric-icon-wrap.income,
+.metric-icon-wrap.expense,
+.metric-icon-wrap.investment,
+.metric-icon-wrap.general,
 .metric-icon-wrap.balance,
 .metric-icon-wrap.budget {
-  background: var(--primary-subtle, rgba(99, 102, 241, 0.2));
-  color: var(--color-primary-light, #818cf8);
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
 }
 
 .metric-name {
   font-size: clamp(0.56rem, 2vw, 0.66rem);
-  color: var(--text-secondary, #94a3b8);
+  color: rgba(255, 255, 255, 0.88);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.01em;
@@ -594,30 +533,19 @@ const emit = defineEmits<{
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  color: #ffffff;
 }
 
-.income-color {
-  color: #34d399;
-}
-
-.expense-color {
-  color: #fb7185;
-}
-
-.investment-color {
-  color: #38bdf8;
-}
-
-.general-color {
-  color: #fbbf24;
-}
-
+.income-color,
+.expense-color,
+.investment-color,
+.general-color,
 .budget-color {
-  color: var(--color-primary-light, #818cf8);
+  color: #ffffff;
 }
 
 .budget-alert .metric-value {
-  color: #fb7185;
+  color: #ffe4e6;
 }
 
 /* Faixa de Abatimento do Orçamento */
@@ -639,13 +567,13 @@ const emit = defineEmits<{
 }
 
 .deduction-healthy {
-  background: var(--primary-subtle, rgba(99, 102, 241, 0.1));
-  border: 1px solid var(--primary-border, rgba(99, 102, 241, 0.22));
+  background: rgba(15, 23, 42, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.16);
 }
 
 .deduction-alert {
-  background: rgba(244, 63, 94, 0.15);
-  border: 1px solid rgba(244, 63, 94, 0.35);
+  background: rgba(127, 29, 29, 0.88);
+  border: 1px solid rgba(251, 113, 133, 0.45);
 }
 
 .deduction-info {
@@ -662,12 +590,12 @@ const emit = defineEmits<{
 }
 
 .deduction-alert .deduction-title {
-  color: #fb7185;
+  color: #fda4af;
 }
 
 .deduction-subtitle {
   font-size: 0.66rem;
-  color: #94a3b8;
+  color: #cbd5e1;
 }
 
 .deduction-value-wrap {
@@ -685,119 +613,11 @@ const emit = defineEmits<{
 }
 
 .deduction-alert .deduction-amount {
-  color: #f43f5e;
+  color: #fda4af;
 }
 
 .deduction-chevron {
-  color: #94a3b8;
-}
-
-/* Card de Atalho: Metas / Orçamento */
-.quick-link-card {
-  width: 100%;
-  min-width: 0;
-  background: var(--card-tinted-bg, #111827);
-  border: 1px solid var(--card-border, rgba(255, 255, 255, 0.08));
-  border-radius: 18px;
-  padding: 0.9rem 1rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.65rem;
-  cursor: pointer;
-  transition: all 0.25s;
-  box-shadow: var(--card-shadow);
-}
-
-.quick-link-card:active {
-  transform: scale(0.98);
-  filter: brightness(1.06);
-}
-
-.quick-link-left {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  min-width: 0;
-  flex: 1;
-}
-
-.quick-icon-wrap {
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: var(--primary-subtle, linear-gradient(135deg, rgba(99, 102, 241, 0.2), rgba(139, 92, 246, 0.25)));
-  border: 1px solid var(--primary-border, rgba(99, 102, 241, 0.3));
-  color: var(--color-primary-light, #818cf8);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.quick-link-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  flex: 1;
-}
-
-.quick-link-title {
-  font-size: clamp(0.84rem, 2.8vw, 0.92rem);
-  font-weight: 700;
-  color: var(--text-primary, #ffffff);
-}
-
-.quick-link-sub {
-  font-size: clamp(0.68rem, 2.3vw, 0.74rem);
-  color: var(--text-secondary, #94a3b8);
-}
-
-.title-with-badge {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-}
-
-.wallet-badge {
-  font-size: 0.62rem;
-  font-weight: 700;
-  padding: 0.1rem 0.45rem;
-  border-radius: 999px;
-  text-transform: uppercase;
-}
-
-.wallet-badge.active {
-  background: rgba(16, 185, 129, 0.2);
-  color: #34d399;
-}
-
-.wallet-badge.idle {
-  background: var(--primary-subtle, rgba(99, 102, 241, 0.2));
-  color: var(--color-primary-light, #a5b4fc);
-}
-
-.wallet-icon,
-.notes-icon {
-  background: var(--primary-subtle, rgba(99, 102, 241, 0.2));
-  border-color: var(--primary-border, rgba(99, 102, 241, 0.35));
-  color: var(--color-primary-light, #818cf8);
-}
-
-.notes-badge {
-  font-size: 0.62rem;
-  font-weight: 700;
-  padding: 0.1rem 0.45rem;
-  border-radius: 999px;
-  text-transform: uppercase;
-  background: var(--primary-subtle, rgba(99, 102, 241, 0.2));
-  color: var(--color-primary-light, #a5b4fc);
-  border: 1px solid var(--primary-border, rgba(99, 102, 241, 0.3));
-}
-
-.quick-link-chevron {
-  color: var(--text-secondary, #94a3b8);
+  color: #cbd5e1;
 }
 
 /* Card: Últimas Movimentações */

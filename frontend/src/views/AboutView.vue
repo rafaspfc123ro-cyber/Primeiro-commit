@@ -20,7 +20,7 @@ import { useNotes } from '../composables/useNotes'
 import { useDeviceSync } from '../composables/useDeviceSync'
 
 const { clearAllTransactions, isQrModalOpen } = useTransactions()
-const { isThemeModalOpen, currentMode, currentAccent, accentOptions } = useTheme()
+const { isThemeModalOpen, currentMode, currentScale } = useTheme()
 const { isNotesModalOpen, uncompletedCount } = useNotes()
 const { isSyncModalOpen, syncCode } = useDeviceSync()
 const isCopied = ref(false)
@@ -132,19 +132,19 @@ async function handleResetData() {
           <Palette :size="18" />
         </div>
         <div>
-          <h3>Aparência e Modo de Cor</h3>
-          <p>Modo Escuro / Claro / AMOLED e cores de destaque</p>
+          <h3>Aparência e Escala de Saldo</h3>
+          <p>Modo Escuro / Claro / AMOLED e cores automáticas pela Sobra (Conta)</p>
         </div>
       </div>
 
       <div class="theme-summary-box">
         <div class="theme-summary-text">
           <span>Modo atual: <strong>{{ currentMode.toUpperCase() }}</strong></span>
-          <span>Cor: <strong>{{ accentOptions.find((a) => a.id === currentAccent)?.name }}</strong></span>
+          <span>Escala ativa: <strong>{{ currentScale.name }}</strong></span>
         </div>
         <button class="open-theme-btn" @click="isThemeModalOpen = true">
           <Palette :size="16" />
-          <span>Alterar Cores</span>
+          <span>Ver Escala & Modo</span>
         </button>
       </div>
     </div>

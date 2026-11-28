@@ -26,7 +26,15 @@ const errorMessage = ref('')
 const isSaving = ref(false)
 const isSuccess = ref(false)
 
-const QUICK_EMOJIS = ['🎯', '🐶', '🚗', '✈️', '🍕', '💻', '🎮', '👗', '🏥', '📚', '⚡', '☕', '🎁', '🏖️', '🏋️']
+const QUICK_EMOJIS = [
+  '🎯', '🏠', '🏡', '🛋️', '🔑', '💡', '💧', '🌐',
+  '📱', '💻', '⚡', '🔧', '🍔', '🍕', '🥗', '☕',
+  '🛒', '🍷', '🍰', '🚗', '⛽', '🚌', '🚕', '✈️',
+  '🏖️', '🏨', '🐶', '🐱', '🐾', '🏥', '💊', '🦷',
+  '🩺', '🏋️', '⚽', '🧘', '📚', '🎓', '✏️', '🎮',
+  '🎬', '🎵', '🎧', '🎟️', '👗', '👟', '💄', '💈',
+  '🎁', '🎉', '👶', '💍', '💳', '💰', '📈', '🛡️',
+]
 const COLOR_PRESETS = [
   '#6366f1', // Indigo
   '#10b981', // Emerald
@@ -367,10 +375,12 @@ async function handleSave() {
 }
 
 .emoji-picker-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(38px, 1fr));
   gap: 0.4rem;
-  overflow-x: auto;
-  padding: 0.2rem 0;
+  max-height: 155px;
+  overflow-y: auto;
+  padding: 0.25rem;
 }
 
 .emoji-btn {

@@ -2,9 +2,6 @@
 import { ref } from 'vue'
 import SummaryCards from '../components/SummaryCards.vue'
 import { useTransactions } from '../composables/useTransactions'
-import { useNotes } from '../composables/useNotes'
-import { useTheme } from '../composables/useTheme'
-import { useDeviceSync } from '../composables/useDeviceSync'
 
 const {
   transactions,
@@ -21,14 +18,8 @@ const {
   error,
   isBudgetModalOpen,
   isMovementsModalOpen,
-  isWalletModalOpen,
-  connectedWallets,
   openNewTransaction,
 } = useTransactions()
-
-const { isNotesModalOpen, uncompletedCount } = useNotes()
-const { isThemeModalOpen } = useTheme()
-const { isSyncModalOpen, syncCode } = useDeviceSync()
 
 const isPrivate = ref(false)
 
@@ -44,7 +35,7 @@ function togglePrivacy() {
       <span>⚠️ {{ error }}</span>
     </div>
 
-    <!-- Tela Inicial: Conta FINANCONTROL com Métricas e Atalhos Inteligentes -->
+    <!-- Tela Inicial: Conta FINANCONTROL e Últimas Movimentações -->
     <SummaryCards
       :balance="balance"
       :total-income="totalIncome"
@@ -58,17 +49,10 @@ function togglePrivacy() {
       :is-total-over-budget="isTotalOverBudget"
       :is-private="isPrivate"
       :recent-transactions="transactions"
-      :connected-wallets-count="connectedWallets.length"
-      :notes-count="uncompletedCount"
-      :sync-code="syncCode"
       @toggle-privacy="togglePrivacy"
       @open-modal="openNewTransaction"
       @open-budget-modal="isBudgetModalOpen = true"
       @open-movements-modal="isMovementsModalOpen = true"
-      @open-wallet-modal="isWalletModalOpen = true"
-      @open-notes-modal="isNotesModalOpen = true"
-      @open-theme-modal="isThemeModalOpen = true"
-      @open-sync-modal="isSyncModalOpen = true"
     />
   </div>
 </template>

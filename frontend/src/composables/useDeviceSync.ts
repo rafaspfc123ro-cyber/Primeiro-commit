@@ -16,7 +16,7 @@ export function useDeviceSync() {
   const { refreshAllData, transactions, budgets, dynamicCategories, connectedWallets } =
     useTransactions()
   const { fetchNotes, notes } = useNotes()
-  const { syncThemeFromApi, currentMode, currentAccent } = useTheme()
+  const { syncThemeFromApi, currentMode, currentScaleId } = useTheme()
 
   function saveLocalSyncCode(code: string) {
     syncCode.value = code
@@ -127,7 +127,7 @@ export function useDeviceSync() {
           notes: notes.value,
           settings: {
             themeMode: currentMode.value,
-            themeAccent: currentAccent.value,
+            themeScale: currentScaleId.value,
             syncCode: syncCode.value || '',
           },
         }
