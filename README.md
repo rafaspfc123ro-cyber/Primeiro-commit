@@ -1,42 +1,72 @@
-# controle-de-gastos
+# 💰 FinanControl Mobile — Controle de Gastos
 
-This template should help get you started developing with Vue 3 in Vite.
+Aplicativo moderno de controle financeiro pessoal com suporte a PWA/Mobile, integração com Apple Pay via Atalhos do iPhone e sincronização em tempo real.
 
-## Recommended IDE Setup
+---
 
-[VS Code](https://code.visualstudio.com/) + [Vue (Official)](https://marketplace.visualstudio.com/items?itemName=Vue.volar) (and disable Vetur).
+## 📁 Estrutura do Projeto
 
-## Recommended Browser Setup
+O projeto é estruturado em um monorepo limpo, dividindo responsabilidades entre **Frontend** e **Backend**:
 
-- Chromium-based browsers (Chrome, Edge, Brave, etc.):
-  - [Vue.js devtools](https://chromewebstore.google.com/detail/vuejs-devtools/nhdogjmejiglipccpnnnanhbledajbpd)
-  - [Turn on Custom Object Formatter in Chrome DevTools](http://bit.ly/object-formatters)
-- Firefox:
-  - [Vue.js devtools](https://addons.mozilla.org/en-US/firefox/addon/vue-js-devtools/)
-  - [Turn on Custom Object Formatter in Firefox DevTools](https://fxdx.dev/firefox-devtools-custom-object-formatters/)
-
-## Type Support for `.vue` Imports in TS
-
-TypeScript cannot handle type information for `.vue` imports by default, so we replace the `tsc` CLI with `vue-tsc` for type checking. In editors, we need [Volar](https://marketplace.visualstudio.com/items?itemName=Vue.volar) to make the TypeScript language service aware of `.vue` types.
-
-## Customize configuration
-
-See [Vite Configuration Reference](https://vite.dev/config/).
-
-## Project Setup
-
-```sh
-npm install
+```text
+controle-de-gastos/
+├── backend/                  # Servidor API Node.js / Express
+│   ├── database.sqlite       # Banco de dados local SQLite
+│   ├── package.json          # Dependências do backend
+│   ├── scripts/
+│   │   └── test-webhook.js   # Bateria de testes automatizados da API
+│   └── src/
+│       ├── config/           # Configurações de ambiente (.env)
+│       ├── controllers/      # Controladores de regras de negócio
+│       │   ├── budget.controller.js
+│       │   ├── category.controller.js
+│       │   ├── network.controller.js
+│       │   ├── transaction.controller.js
+│       │   ├── wallet.controller.js
+│       │   └── webhook.controller.js
+│       ├── db/               # Conexão e seeds do SQLite (node:sqlite)
+│       │   ├── connection.js
+│       │   └── seed.js
+│       ├── middlewares/      # Middlewares (autenticação x-api-key)
+│       ├── routes/           # Rotas modulares do Express (/api/*)
+│       ├── utils/            # Utilitários (parse monetário, inferência de categorias, etc.)
+│       ├── app.js            # Configuração do Express e CORS
+│       └── server.js         # Ponto de entrada do servidor HTTP
+│
+├── frontend/                 # Aplicação SPA Vue 3 + TypeScript + Vite
+│   ├── package.json          # Dependências do frontend
+│   ├── vite.config.ts        # Configuração do Vite + Proxy para o Backend
+│   ├── public/               # Ícones e manifest PWA
+│   └── src/
+│       ├── components/       # Componentes Vue organizados e modais
+│       ├── composables/      # Estado reativo global (useTransactions)
+│       ├── router/           # Vue Router
+│       ├── views/            # Telas (HomeView, DashboardView, AboutView)
+│       └── utils/            # Formatadores monetários e de datas
+│
+├── api/                      # Handler para Serverless Functions (Vercel)
+├── package.json              # Orquestrador raiz (workspaces e scripts unificados)
+├── vercel.json               # Configuração de deploy unificado na Vercel
+└── .env                      # Variáveis de ambiente locais
 ```
 
-### Compile and Hot-Reload for Development
+---
 
-```sh
+## 🚀 Como Executar
+
+### Desenvolvimento (Frontend + Backend simultâneos)
+Na raiz do projeto, execute:
+
+```bash
 npm run dev
 ```
 
-### Type-Check, Compile and Minify for Production
+- **Frontend (Vite):** [http://localhost:5173](http://localhost:5173)
+- **Backend (API):** [http://localhost:3001](http://localhost:3001)
 
-```sh
-npm run build
-```
+### Scripts Individuais
+
+- **Apenas Frontend:** `npm run dev:frontend`
+- **Apenas Backend:** `npm run dev:backend`
+- **Build de Produção:** `npm run build`
+- **Testes da API / Webhook:** `npm run test:webhook`

@@ -1,41 +1,24 @@
 {
   "name": "controle-de-gastos",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
   "scripts": {
-    "dev": "run-p dev:server dev:client",
-    "dev:client": "vite",
-    "dev:server": "node server/index.js",
-    "server": "node server/index.js",
-    "start": "node server/index.js",
-    "build": "run-p type-check \"build-only {@}\" --",
-    "preview": "vite preview",
-    "build-only": "vite build",
-    "type-check": "vue-tsc --build",
-    "test:webhook": "node scripts/test-webhook.js",
-    "format": "prettier --write --experimental-cli src/"
-  },
-  "dependencies": {
-    "cors": "^2.8.6",
-    "express": "^5.3.0",
-    "lucide-vue-next": "^1.0.0",
-    "qrcode": "^1.5.4",
-    "vue": "^3.5.42",
-    "vue-router": "^5.3.1"
+    "dev": "run-p dev:backend dev:frontend",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend run build",
+    "preview": "npm --prefix frontend run preview",
+    "start": "npm --prefix backend run start",
+    "test:webhook": "npm --prefix backend run test:webhook",
+    "format": "npm --prefix frontend run format"
   },
   "devDependencies": {
-    "@tsconfig/node24": "^24.0.5",
-    "@types/node": "^24.13.4",
-    "@types/qrcode": "^1.5.6",
-    "@vitejs/plugin-vue": "^6.0.8",
-    "@vue/tsconfig": "^0.9.1",
-    "npm-run-all2": "^9.0.3",
-    "prettier": "3.9.6",
-    "typescript": "~6.0.0",
-    "vite": "^8.2.2",
-    "vite-plugin-vue-devtools": "^8.2.1",
-    "vue-tsc": "^3.3.11"
+    "npm-run-all2": "^9.0.3"
   },
   "engines": {
     "node": "^22.18.0 || >=24.12.0"

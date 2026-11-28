@@ -1,4 +1,4 @@
-import app from '../server/index.js'
+import app from '../backend/src/app.js'
 
 // Handler para Vercel Serverless Functions
 export default function handler(req, res) {

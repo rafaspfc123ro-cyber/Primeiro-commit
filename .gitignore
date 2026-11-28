@@ -41,6 +41,11 @@ __screenshots__/
 # SQLite Database
 *.sqlite
 server/*.sqlite
+backend/*.sqlite
+
+# Dist
+frontend/dist
+dist
 
 # Environment variables
 .env
