@@ -71,24 +71,7 @@ export async function initDatabaseSchema(db) {
     );
   `)
 
-  // Popula dados iniciais caso a tabela de transações esteja vazia
-  const countResult = await db.queryOne('SELECT COUNT(*) AS count FROM transactions')
-  if (Number(countResult?.count || 0) === 0) {
-    const today = new Date().toISOString().slice(0, 10)
-    const initialTx = [
-      ['1', 'Salário Mensal', 5500.0, 'receita', 'Salário', today],
-      ['2', 'Aluguel do Apartamento', 1800.0, 'despesa', 'Moradia', today],
-      ['3', 'Compras de Supermercado', 620.5, 'despesa', 'Alimentação', today],
-    ]
-    for (const row of initialTx) {
-      await db.execute(
-        `INSERT INTO transactions (id, description, amount, type, category, date)
-         VALUES ($1, $2, $3, $4, $5, $6)
-         ON CONFLICT(id) DO NOTHING`,
-        row
-      )
-    }
-  }
+  // Tabela transactions inicia vazia para não reinserir lançamentos de exemplo após limpeza
 
   // Popula orçamentos padrões caso a tabela esteja vazia
   const budgetCount = await db.queryOne('SELECT COUNT(*) AS count FROM category_budgets')
