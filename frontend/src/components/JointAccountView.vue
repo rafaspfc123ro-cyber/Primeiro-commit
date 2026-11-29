@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import {
   Eye,
   EyeOff,
@@ -10,11 +10,14 @@ import {
   TrendingUp,
   ArrowDownRight,
   Clock,
+  Bell,
+  BellRing,
 } from 'lucide-vue-next'
 import AnimatedCounter from './AnimatedCounter.vue'
 import { useJointAccount } from '../composables/useJointAccount'
 import { useTheme, resolveBalanceScaleId } from '../composables/useTheme'
 import { useAuth } from '../composables/useAuth'
+import { usePushNotifications } from '../composables/usePushNotifications'
 import { formatCurrency, formatDate } from '../utils/formatters'
 
 const {
@@ -22,13 +25,34 @@ const {
   freeBalance,
   lockedBalance,
   totalGeneral,
+  liveNotificationText,
   fetchJointEntries,
+  startJointPolling,
+  stopJointPolling,
   removeInvestment,
   openJointModal,
 } = useJointAccount()
 
+const {
+  isSupported: isPushSupported,
+  needsIosInstall,
+  isSubscribed,
+  isBusy: isPushBusy,
+  pushMessage,
+  pushError,
+  syncPushStatus,
+  enablePushNotifications,
+  disablePushNotifications,
+} = usePushNotifications()
+
 onMounted(() => {
   fetchJointEntries()
+  startJointPolling()
+  syncPushStatus()
+})
+
+onUnmounted(() => {
+  stopJointPolling()
 })
 
 const { isCurrentUserMaster } = useAuth()
@@ -41,12 +65,18 @@ function getScaleOption(value: number) {
 }
 
 const freeScale = computed(() => getScaleOption(freeBalance.value))
-const lockedScale = computed(() => getScaleOption(lockedBalance.value))
-const totalScale = computed(() => getScaleOption(totalGeneral.value))
 </script>
 
 <template>
   <div class="joint-home-container">
+    <!-- Toast ao vivo quando outro usuário lança valor -->
+    <transition name="modal-fade">
+      <div v-if="liveNotificationText" class="live-toast-banner">
+        <BellRing :size="16" />
+        <span>{{ liveNotificationText }}</span>
+      </div>
+    </transition>
+
     <!-- Card Principal: Conta Conjunta (cor vibrante conforme Saldo Livre) -->
     <div class="account-card" :style="{ background: freeScale.gradient }">
       <div class="card-header-row">
@@ -85,9 +115,9 @@ const totalScale = computed(() => getScaleOption(totalGeneral.value))
         </span>
       </div>
 
-      <!-- Em baixo: Saldo Não Mexer (70%) e Total Geral (Soma), cada card com sua cor -->
+      <!-- Em baixo: Saldo Não Mexer (70%) e Total Geral (Soma) com fundo transparente -->
       <div class="metrics-grid">
-        <div class="metric-box metric-colored" :style="{ background: lockedScale.gradient }">
+        <div class="metric-box metric-glass">
           <div class="metric-top">
             <div class="metric-icon-wrap">
               <Lock :size="12" :stroke-width="2.5" />
@@ -98,11 +128,11 @@ const totalScale = computed(() => getScaleOption(totalGeneral.value))
             {{ isPrivate ? '••••' : formatCurrency(lockedBalance) }}
           </span>
           <span class="metric-sub">
-            {{ lockedScale.badgeLabel }} • 70%
+            Reserva (70%)
           </span>
         </div>
 
-        <div class="metric-box metric-colored" :style="{ background: totalScale.gradient }">
+        <div class="metric-box metric-glass">
           <div class="metric-top">
             <div class="metric-icon-wrap">
               <Layers :size="12" :stroke-width="2.5" />
@@ -113,10 +143,49 @@ const totalScale = computed(() => getScaleOption(totalGeneral.value))
             {{ isPrivate ? '••••' : formatCurrency(totalGeneral) }}
           </span>
           <span class="metric-sub">
-            {{ totalScale.badgeLabel }} • 100%
+            Soma (100%)
           </span>
         </div>
       </div>
+    </div>
+
+    <!-- Barra de Notificações Push entre Aparelhos -->
+    <div v-if="isPushSupported || needsIosInstall" class="push-banner-card">
+      <div class="push-banner-row">
+        <div class="push-info">
+          <div class="push-icon-badge" :class="{ active: isSubscribed }">
+            <BellRing v-if="isSubscribed" :size="16" />
+            <Bell v-else :size="16" />
+          </div>
+          <div class="push-texts">
+            <span class="push-title">
+              {{ isSubscribed ? 'Notificações ativas neste aparelho' : 'Avisar quando outro usuário lançar' }}
+            </span>
+            <span class="push-sub">
+              {{
+                needsIosInstall
+                  ? 'No iPhone: Compartilhar → Adicionar à Tela de Início'
+                  : isSubscribed
+                    ? 'Você receberá alertas mesmo com o app fechado'
+                    : 'Ative para receber alerta no celular a cada lançamento'
+              }}
+            </span>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          class="push-toggle-btn"
+          :class="{ active: isSubscribed }"
+          :disabled="isPushBusy"
+          @click="isSubscribed ? disablePushNotifications() : enablePushNotifications()"
+        >
+          {{ isPushBusy ? '...' : isSubscribed ? 'Ativo' : 'Ativar' }}
+        </button>
+      </div>
+
+      <p v-if="pushError" class="push-feedback error">{{ pushError }}</p>
+      <p v-else-if="pushMessage" class="push-feedback success">{{ pushMessage }}</p>
     </div>
 
     <!-- Histórico de Movimentações -->
@@ -194,6 +263,110 @@ const totalScale = computed(() => getScaleOption(totalGeneral.value))
   gap: 1.15rem;
 }
 
+.live-toast-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.75rem 0.95rem;
+  border-radius: 16px;
+  background: var(--primary-gradient);
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  box-shadow: 0 8px 20px var(--primary-glow);
+}
+
+.push-banner-card {
+  background: var(--card-tinted-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 18px;
+  padding: 0.8rem 0.95rem;
+  box-shadow: var(--card-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.push-banner-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.push-info {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.push-icon-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: var(--primary-subtle);
+  color: var(--color-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.push-icon-badge.active {
+  background: var(--color-success-bg);
+  color: var(--color-success);
+}
+
+.push-texts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.push-title {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.push-sub {
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+  line-height: 1.3;
+}
+
+.push-toggle-btn {
+  padding: 0.45rem 0.8rem;
+  border-radius: 11px;
+  background: var(--primary-gradient);
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.push-toggle-btn.active {
+  background: var(--color-success-bg);
+  color: var(--color-success);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.push-feedback {
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.push-feedback.error {
+  color: var(--color-danger);
+}
+
+.push-feedback.success {
+  color: var(--color-success);
+}
+
 .account-card {
   background: var(--account-card-bg);
   border: 1px solid rgba(255, 255, 255, 0.18);
@@ -225,24 +398,24 @@ const totalScale = computed(() => getScaleOption(totalGeneral.value))
   color: #ffffff;
 }
 
-.metric-box.metric-colored {
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.16);
-  color: #ffffff;
-  transition: background 0.35s ease;
-}
-
-.metric-box.metric-colored .metric-icon-wrap {
-  background: rgba(255, 255, 255, 0.2);
+.metric-box.metric-glass {
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(6px);
   color: #ffffff;
 }
 
-.metric-box.metric-colored .metric-name,
-.metric-box.metric-colored .metric-sub {
-  color: rgba(255, 255, 255, 0.86);
+.metric-box.metric-glass .metric-icon-wrap {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
 }
 
-.metric-box.metric-colored .metric-value {
+.metric-box.metric-glass .metric-name,
+.metric-box.metric-glass .metric-sub {
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.metric-box.metric-glass .metric-value {
   color: #ffffff;
 }
 

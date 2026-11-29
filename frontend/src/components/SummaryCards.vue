@@ -264,17 +264,16 @@ const emit = defineEmits<{
   position: relative;
   width: 100%;
   min-width: 0;
-  background: linear-gradient(
-    135deg,
-    var(--color-primary, #f97316) 0%,
-    var(--color-primary-dark, #c2410c) 100%
+  background: var(
+    --account-card-gradient,
+    linear-gradient(135deg, #f97316 0%, #c2410c 100%)
   );
   border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 22px;
   padding: 1.15rem 1rem 1.05rem;
   color: #ffffff;
   overflow: hidden;
-  box-shadow: 0 14px 30px -6px var(--primary-glow, rgba(0, 0, 0, 0.3));
+  box-shadow: 0 14px 30px -6px var(--account-card-glow, rgba(0, 0, 0, 0.3));
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 

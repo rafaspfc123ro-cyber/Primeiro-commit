@@ -307,6 +307,10 @@ async function handleLoginSubmit() {
         Criar novo cadastro
       </button>
     </form>
+
+    <footer class="auth-footer">
+      Deus é Fiel
+    </footer>
   </div>
 </template>
 
@@ -638,5 +642,16 @@ async function handleLoginSubmit() {
   gap: 0.35rem;
   margin-top: 0.35rem;
   color: var(--text-secondary);
+}
+
+.auth-footer {
+  position: relative;
+  z-index: 1;
+  text-align: center;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--text-muted);
+  padding-top: 0.25rem;
 }
 </style>

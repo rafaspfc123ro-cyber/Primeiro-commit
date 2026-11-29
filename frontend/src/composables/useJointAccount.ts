@@ -1,5 +1,7 @@
 import { ref, computed } from 'vue'
 import { getAuthToken, getAuthHeaders, handleUnauthorized } from './useAuth'
+import { getCurrentPushEndpoint } from './usePushNotifications'
+import { formatCurrency } from '../utils/formatters'
 
 export type JointEntryKind = 'deposit' | 'withdraw'
 export type JointBucketTarget = 'free' | 'locked'
@@ -21,6 +23,10 @@ const JOINT_STORAGE_KEY = 'financontrol_joint_account_v1'
 
 const entries = ref<JointInvestmentEntry[]>(loadEntries())
 const isJointModalOpen = ref(false)
+const liveNotificationText = ref('')
+let liveToastTimer: ReturnType<typeof setTimeout> | null = null
+let jointPollTimer: ReturnType<typeof setInterval> | null = null
+let hasLoadedOnce = false
 
 function loadEntries(): JointInvestmentEntry[] {
   try {
@@ -39,6 +45,14 @@ function saveEntries(list: JointInvestmentEntry[]) {
   } catch {
     // ignore storage errors
   }
+}
+
+function showLiveToast(text: string) {
+  liveNotificationText.value = text
+  if (liveToastTimer) clearTimeout(liveToastTimer)
+  liveToastTimer = setTimeout(() => {
+    liveNotificationText.value = ''
+  }, 6000)
 }
 
 /**
@@ -76,11 +90,40 @@ export function useJointAccount() {
         return
       }
       if (res.ok) {
-        entries.value = await res.json()
+        const nextList: JointInvestmentEntry[] = await res.json()
+        if (hasLoadedOnce && nextList.length > 0) {
+          const prevIds = new Set(entries.value.map((e) => e.id))
+          const newest = nextList.find((e) => !prevIds.has(e.id))
+          if (newest) {
+            const actor = newest.createdBy || 'Outro usuário'
+            const actionLabel = newest.kind === 'withdraw' ? 'retirou' : 'lançou'
+            showLiveToast(
+              `${actor} ${actionLabel} ${formatCurrency(newest.amount)} na Conta Conjunta`
+            )
+          }
+        }
+        hasLoadedOnce = true
+        entries.value = nextList
         saveEntries(entries.value)
       }
     } catch {
       // mantém cache local se offline
+    }
+  }
+
+  function startJointPolling() {
+    if (jointPollTimer || typeof window === 'undefined') return
+    jointPollTimer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        fetchJointEntries()
+      }
+    }, 6000)
+  }
+
+  function stopJointPolling() {
+    if (jointPollTimer) {
+      clearInterval(jointPollTimer)
+      jointPollTimer = null
     }
   }
 
@@ -106,6 +149,7 @@ export function useJointAccount() {
             amount: Math.round(amount * 100) / 100,
             description: cleanDesc,
             date: cleanDate,
+            excludeEndpoint: getCurrentPushEndpoint() || undefined,
           }),
         })
         if (res.status === 401) {
@@ -173,6 +217,7 @@ export function useJointAccount() {
             amount: cleanAmount,
             description: cleanDesc,
             date: cleanDate,
+            excludeEndpoint: getCurrentPushEndpoint() || undefined,
           }),
         })
         if (res.status === 401) {
@@ -246,7 +291,10 @@ export function useJointAccount() {
     lockedBalance,
     totalGeneral,
     isJointModalOpen,
+    liveNotificationText,
     fetchJointEntries,
+    startJointPolling,
+    stopJointPolling,
     addInvestment,
     withdrawFromJoint,
     removeInvestment,

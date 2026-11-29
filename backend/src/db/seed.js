@@ -215,5 +215,18 @@ export async function initDatabaseSchema(db) {
     );
   `)
 
+  await db.exec(`
+    CREATE TABLE IF NOT EXISTS push_subscriptions (
+      endpoint TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      p256dh TEXT NOT NULL,
+      auth TEXT NOT NULL,
+      user_agent TEXT,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+  `)
+  await db.exec('CREATE INDEX IF NOT EXISTS idx_push_subs_user_id ON push_subscriptions(user_id);')
+
   // Sem seed global de transações ou orçamentos: cada nova conta inicia totalmente zerada.
 }

@@ -13,14 +13,14 @@ import {
   LogOut,
   Users,
   ShieldCheck,
-  Moon,
-  Sun,
+  Palette,
 } from 'lucide-vue-next'
 import TransactionModal from './components/TransactionModal.vue'
 import MobileAccessModal from './components/MobileAccessModal.vue'
 import BudgetModal from './components/BudgetModal.vue'
 import MovementsModal from './components/MovementsModal.vue'
 import NotesModal from './components/NotesModal.vue'
+import ThemeModal from './components/ThemeModal.vue'
 import AuthEntryView from './components/AuthEntryView.vue'
 import JointAccountView from './components/JointAccountView.vue'
 import JointInvestmentModal from './components/JointInvestmentModal.vue'
@@ -30,6 +30,7 @@ import { useTheme } from './composables/useTheme'
 import { useNotes } from './composables/useNotes'
 import { useAuth } from './composables/useAuth'
 import { useJointAccount } from './composables/useJointAccount'
+import { usePushNotifications } from './composables/usePushNotifications'
 
 const route = useRoute()
 const {
@@ -50,11 +51,7 @@ const {
   reloadForActiveUser,
 } = useTransactions()
 
-const { currentMode, setMode, initTheme, syncAccentByBalance } = useTheme()
-
-function toggleNightMode() {
-  setMode(currentMode.value === 'dark' ? 'light' : 'dark')
-}
+const { isThemeModalOpen, initTheme, syncAccentByBalance } = useTheme()
 const { isNotesModalOpen, uncompletedCount, reloadNotesForActiveUser } = useNotes()
 const {
   activeMode,
@@ -66,12 +63,16 @@ const {
   exitToHubOrEntry,
 } = useAuth()
 const { isJointModalOpen, fetchJointEntries, openJointModal, closeJointModal } = useJointAccount()
+const { syncPushStatus } = usePushNotifications()
 
-watch(currentUserId, () => {
+watch(currentUserId, (uid) => {
   reloadForActiveUser()
   reloadNotesForActiveUser()
   if (isCurrentUserMaster.value) {
     fetchUsers()
+  }
+  if (uid) {
+    syncPushStatus()
   }
 })
 
@@ -152,16 +153,15 @@ onMounted(() => {
                 <ShieldCheck :size="17" :stroke-width="2.2" />
               </button>
 
-              <!-- Botão Modo Noturno -->
+              <!-- Botão Alterar Cor e Modo Noturno -->
               <button
                 type="button"
                 class="top-action-btn"
-                :class="{ active: currentMode === 'dark' }"
-                :title="currentMode === 'dark' ? 'Ativar modo claro' : 'Ativar modo noturno'"
-                @click="toggleNightMode"
+                :class="{ active: isThemeModalOpen }"
+                title="Alterar Cor e Modo de Exibição"
+                @click="isThemeModalOpen = true"
               >
-                <Sun v-if="currentMode === 'dark'" :size="17" :stroke-width="2.2" />
-                <Moon v-else :size="17" :stroke-width="2.2" />
+                <Palette :size="17" :stroke-width="2.2" />
               </button>
 
               <template v-if="activeMode === 'personal'">
@@ -186,6 +186,16 @@ onMounted(() => {
                   <Info :size="17" :stroke-width="2.2" />
                 </RouterLink>
               </template>
+
+              <!-- Botão Voltar ao Menu -->
+              <button
+                type="button"
+                class="top-action-btn"
+                title="Voltar ao menu"
+                @click="exitToHubOrEntry()"
+              >
+                <LogOut :size="17" :stroke-width="2.2" />
+              </button>
             </div>
           </div>
         </header>
@@ -196,7 +206,7 @@ onMounted(() => {
           <RouterView v-else />
         </main>
 
-        <!-- Barra de Navegação Inferior Fixa -->
+        <!-- Barra de Navegação Inferior Fixa com Botão + no Meio -->
         <nav class="floating-dock" aria-label="Navegação principal">
           <template v-if="activeMode === 'personal'">
             <!-- Tab: Início -->
@@ -218,6 +228,19 @@ onMounted(() => {
               <BarChart3 :size="20" :stroke-width="route.path === '/dashboard' ? 2.5 : 2" class="tab-icon" />
               <span class="tab-label">Dashboard</span>
             </RouterLink>
+
+            <!-- Botão Central (+) junto aos demais botões -->
+            <div class="dock-center-wrap">
+              <button
+                type="button"
+                class="center-fab"
+                title="Nova Movimentação"
+                aria-label="Nova Movimentação"
+                @click="openNewTransaction()"
+              >
+                <Plus :size="24" :stroke-width="2.8" />
+              </button>
+            </div>
 
             <!-- Tab: Metas -->
             <button
@@ -247,30 +270,31 @@ onMounted(() => {
               <Users :size="20" :stroke-width="2.5" class="tab-icon" />
               <span class="tab-label">Conjunta</span>
             </button>
+
+            <!-- Botão Central (+) na Conta Conjunta -->
+            <div class="dock-center-wrap">
+              <button
+                type="button"
+                class="center-fab"
+                title="Adicionar Valor Investido"
+                aria-label="Adicionar Valor Investido"
+                @click="openJointModal()"
+              >
+                <Plus :size="24" :stroke-width="2.8" />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              class="dock-tab dock-exit-btn"
+              title="Voltar ao menu"
+              @click="exitToHubOrEntry()"
+            >
+              <LogOut :size="19" :stroke-width="2.1" class="tab-icon" />
+              <span class="tab-label">Voltar</span>
+            </button>
           </template>
-
-          <!-- Botão Voltar ao Menu -->
-          <button
-            type="button"
-            class="dock-tab dock-exit-btn"
-            title="Voltar ao menu"
-            @click="exitToHubOrEntry()"
-          >
-            <LogOut :size="19" :stroke-width="2.1" class="tab-icon" />
-            <span class="tab-label">Voltar</span>
-          </button>
         </nav>
-
-        <!-- Botão Flutuante (+) no Canto Inferior Direito -->
-        <button
-          type="button"
-          class="floating-fab"
-          :title="activeMode === 'joint' ? 'Adicionar Valor Investido' : 'Nova Movimentação'"
-          :aria-label="activeMode === 'joint' ? 'Adicionar Valor Investido' : 'Nova Movimentação'"
-          @click="activeMode === 'joint' ? openJointModal() : openNewTransaction()"
-        >
-          <Plus :size="26" :stroke-width="2.8" />
-        </button>
       </template>
     </div>
 
@@ -316,6 +340,14 @@ onMounted(() => {
       <NotesModal
         v-if="isNotesModalOpen"
         @close="isNotesModalOpen = false"
+      />
+    </transition>
+
+    <!-- Modal: Cor e Modo de Exibição -->
+    <transition name="modal-fade">
+      <ThemeModal
+        v-if="isThemeModalOpen"
+        @close="isThemeModalOpen = false"
       />
     </transition>
 
@@ -373,24 +405,16 @@ onMounted(() => {
   }
 }
 
-/* Topbar Glass Fixa no Topo com Safe Area */
+/* Topbar solta no topo (rola normalmente com a página) */
 .app-topbar {
-  position: fixed;
-  top: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 50;
+  position: relative;
+  z-index: 20;
   width: 100%;
-  max-width: 460px;
-  height: var(--topbar-height);
   display: flex;
   align-items: center;
-  background: var(--bg-surface-glass, rgba(11, 15, 25, 0.88));
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  padding: calc(0.6rem + var(--sat)) max(0.85rem, var(--sar)) 0.6rem max(0.85rem, var(--sal));
-  border-bottom: 1px solid var(--card-border, rgba(255, 255, 255, 0.06));
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+  background: var(--bg-surface-glass, rgba(255, 255, 255, 0.94));
+  padding: calc(0.7rem + var(--sat)) max(0.85rem, var(--sar)) 0.7rem max(0.85rem, var(--sal));
+  border-bottom: 1px solid var(--card-border, rgba(15, 23, 42, 0.08));
   transition: background-color 0.3s ease, border-color 0.3s ease;
 }
 
@@ -467,8 +491,8 @@ onMounted(() => {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--color-primary, #10b981);
-  box-shadow: 0 0 8px var(--primary-glow, rgba(16, 185, 129, 0.8));
+  background: #10b981;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.7);
   flex-shrink: 0;
 }
 
@@ -583,11 +607,11 @@ onMounted(() => {
   }
 }
 
-/* Screen Content (Formato Celular com Rolagem Vertical + Espaço para Topbar e Dock Inferior) */
+/* Screen Content (Formato Celular com Rolagem Vertical + Espaço para Dock Inferior) */
 .mobile-screen-content {
   flex: 1;
   width: 100%;
-  padding: calc(var(--topbar-height) + 0.9rem) max(0.85rem, var(--sar)) calc(9rem + var(--sab)) max(0.85rem, var(--sal));
+  padding: 0.9rem max(0.85rem, var(--sar)) calc(6.5rem + var(--sab)) max(0.85rem, var(--sal));
   -webkit-overflow-scrolling: touch;
   min-width: 0;
 }
@@ -675,24 +699,27 @@ onMounted(() => {
   color: var(--color-danger, #f43f5e);
 }
 
-/* Botão Flutuante (+) centralizado acima da barra inferior */
-.floating-fab {
-  position: fixed;
-  bottom: calc(5.2rem + var(--sab));
-  left: 50%;
-  transform: translateX(-50%);
-  width: 52px;
-  height: 52px;
+/* Botão Central (+) junto aos demais botões */
+.dock-center-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 0 0.25rem;
+}
+
+.center-fab {
+  width: 48px;
+  height: 48px;
   border-radius: 50%;
-  background: var(--primary-gradient, linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%));
+  background: var(--primary-gradient, linear-gradient(135deg, #334155 0%, #1e293b 100%));
   color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 55;
   box-shadow:
-    0 8px 24px var(--primary-glow, rgba(99, 102, 241, 0.45)),
-    0 3px 10px rgba(0, 0, 0, 0.35);
+    0 6px 18px var(--primary-glow, rgba(15, 23, 42, 0.35)),
+    0 2px 6px rgba(0, 0, 0, 0.22);
   transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
 }
 
@@ -721,7 +748,7 @@ onMounted(() => {
   }
 
   .mobile-screen-content {
-    padding: calc(var(--topbar-height) + 1rem) max(1rem, var(--sar)) calc(9.5rem + var(--sab)) max(1rem, var(--sal));
+    padding: 1rem max(1rem, var(--sar)) calc(6.5rem + var(--sab)) max(1rem, var(--sal));
   }
 
   .dock-tab {
@@ -729,21 +756,21 @@ onMounted(() => {
     padding: 0.45rem 0.25rem;
   }
 
-  .floating-fab {
-    width: 56px;
-    height: 56px;
+  .center-fab {
+    width: 52px;
+    height: 52px;
   }
 }
 
-.floating-fab:hover {
-  transform: translateX(-50%) translateY(-2px) scale(1.04);
+.center-fab:hover {
+  transform: scale(1.05);
   box-shadow:
-    0 12px 28px var(--primary-glow, rgba(99, 102, 241, 0.6)),
-    0 4px 12px rgba(0, 0, 0, 0.35);
+    0 10px 24px var(--primary-glow, rgba(15, 23, 42, 0.45)),
+    0 4px 10px rgba(0, 0, 0, 0.28);
 }
 
-.floating-fab:active {
-  transform: translateX(-50%) scale(0.9);
+.center-fab:active {
+  transform: scale(0.92);
 }
 
 /* Modal transitions */

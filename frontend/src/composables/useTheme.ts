@@ -3,6 +3,123 @@ import { getAuthToken, getAuthHeaders } from './useAuth'
 
 export type ThemeMode = 'dark' | 'amoled' | 'light'
 export type BalanceScaleId = 'critical' | 'warning' | 'moderate' | 'good' | 'excellent'
+export type AccentColorId = 'slate' | 'indigo' | 'blue' | 'emerald' | 'purple' | 'rose' | 'amber'
+
+export interface AccentColorOption {
+  id: AccentColorId
+  name: string
+  color: string
+  colorDark: string
+  colorLightDarkMode: string
+  gradient: string
+  gradientDarkMode: string
+  glow: string
+  subtleLight: string
+  subtleDark: string
+  borderLight: string
+  borderDark: string
+}
+
+export const ACCENT_COLORS: AccentColorOption[] = [
+  {
+    id: 'slate',
+    name: 'Neutro (Grafite)',
+    color: '#334155',
+    colorDark: '#1e293b',
+    colorLightDarkMode: '#94a3b8',
+    gradient: 'linear-gradient(135deg, #334155 0%, #1e293b 100%)',
+    gradientDarkMode: 'linear-gradient(135deg, #475569 0%, #334155 100%)',
+    glow: 'rgba(15, 23, 42, 0.24)',
+    subtleLight: 'rgba(15, 23, 42, 0.07)',
+    subtleDark: 'rgba(255, 255, 255, 0.09)',
+    borderLight: 'rgba(15, 23, 42, 0.16)',
+    borderDark: 'rgba(255, 255, 255, 0.16)',
+  },
+  {
+    id: 'indigo',
+    name: 'Índigo',
+    color: '#4f46e5',
+    colorDark: '#4338ca',
+    colorLightDarkMode: '#818cf8',
+    gradient: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)',
+    gradientDarkMode: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)',
+    glow: 'rgba(99, 102, 241, 0.35)',
+    subtleLight: 'rgba(99, 102, 241, 0.1)',
+    subtleDark: 'rgba(99, 102, 241, 0.18)',
+    borderLight: 'rgba(99, 102, 241, 0.25)',
+    borderDark: 'rgba(129, 140, 248, 0.35)',
+  },
+  {
+    id: 'blue',
+    name: 'Azul',
+    color: '#2563eb',
+    colorDark: '#1d4ed8',
+    colorLightDarkMode: '#60a5fa',
+    gradient: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+    gradientDarkMode: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+    glow: 'rgba(37, 99, 235, 0.35)',
+    subtleLight: 'rgba(37, 99, 235, 0.1)',
+    subtleDark: 'rgba(59, 130, 246, 0.18)',
+    borderLight: 'rgba(37, 99, 235, 0.25)',
+    borderDark: 'rgba(96, 165, 250, 0.35)',
+  },
+  {
+    id: 'emerald',
+    name: 'Esmeralda',
+    color: '#059669',
+    colorDark: '#047857',
+    colorLightDarkMode: '#34d399',
+    gradient: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+    gradientDarkMode: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+    glow: 'rgba(16, 185, 129, 0.35)',
+    subtleLight: 'rgba(16, 185, 129, 0.1)',
+    subtleDark: 'rgba(16, 185, 129, 0.18)',
+    borderLight: 'rgba(5, 150, 105, 0.25)',
+    borderDark: 'rgba(52, 211, 153, 0.35)',
+  },
+  {
+    id: 'purple',
+    name: 'Roxo',
+    color: '#7c3aed',
+    colorDark: '#6d28d9',
+    colorLightDarkMode: '#a78bfa',
+    gradient: 'linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%)',
+    gradientDarkMode: 'linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%)',
+    glow: 'rgba(124, 58, 237, 0.35)',
+    subtleLight: 'rgba(124, 58, 237, 0.1)',
+    subtleDark: 'rgba(139, 92, 246, 0.18)',
+    borderLight: 'rgba(124, 58, 237, 0.25)',
+    borderDark: 'rgba(167, 139, 250, 0.35)',
+  },
+  {
+    id: 'rose',
+    name: 'Rosa',
+    color: '#e11d48',
+    colorDark: '#be123c',
+    colorLightDarkMode: '#fb7185',
+    gradient: 'linear-gradient(135deg, #f43f5e 0%, #e11d48 100%)',
+    gradientDarkMode: 'linear-gradient(135deg, #f43f5e 0%, #e11d48 100%)',
+    glow: 'rgba(225, 29, 72, 0.35)',
+    subtleLight: 'rgba(225, 29, 72, 0.1)',
+    subtleDark: 'rgba(244, 63, 94, 0.18)',
+    borderLight: 'rgba(225, 29, 72, 0.25)',
+    borderDark: 'rgba(251, 113, 133, 0.35)',
+  },
+  {
+    id: 'amber',
+    name: 'Laranja',
+    color: '#ea580c',
+    colorDark: '#c2410c',
+    colorLightDarkMode: '#fb923c',
+    gradient: 'linear-gradient(135deg, #f97316 0%, #ea580c 100%)',
+    gradientDarkMode: 'linear-gradient(135deg, #f97316 0%, #ea580c 100%)',
+    glow: 'rgba(234, 88, 12, 0.35)',
+    subtleLight: 'rgba(234, 88, 12, 0.1)',
+    subtleDark: 'rgba(249, 115, 22, 0.18)',
+    borderLight: 'rgba(234, 88, 12, 0.25)',
+    borderDark: 'rgba(251, 146, 60, 0.35)',
+  },
+]
 
 export interface BalanceScaleOption {
   id: BalanceScaleId
@@ -189,10 +306,16 @@ export const BALANCE_SCALES: BalanceScaleOption[] = [
 ]
 
 const STORAGE_THEME_MODE_KEY = 'financontrol_theme_mode'
+const STORAGE_ACCENT_KEY = 'financontrol_accent_color'
 
 const currentMode = ref<ThemeMode>('light')
 const currentScaleId = ref<BalanceScaleId>('warning')
+const currentAccentId = ref<AccentColorId>('slate')
 const isThemeModalOpen = ref(false)
+
+const currentAccent = computed<AccentColorOption>(() => {
+  return ACCENT_COLORS.find((a) => a.id === currentAccentId.value) || ACCENT_COLORS[0]!
+})
 
 export function resolveBalanceScaleId(balance: number): BalanceScaleId {
   if (balance < 0) return 'critical'
@@ -215,20 +338,29 @@ function applyThemeVariables() {
   root.setAttribute('data-scale', currentScaleId.value)
 
   const scale = currentScale.value
+  const accent = currentAccent.value
 
-  root.style.setProperty('--color-primary', scale.color)
-  root.style.setProperty('--color-primary-light', scale.colorLight)
-  root.style.setProperty('--color-primary-dark', scale.colorDark)
-  root.style.setProperty('--primary-gradient', scale.gradient)
-  root.style.setProperty('--primary-glow', scale.glow)
-  root.style.setProperty('--primary-subtle', scale.subtle)
-  root.style.setProperty('--primary-border', scale.border)
-  root.style.setProperty('--border-highlight', scale.border)
+  // Cor dinâmica exclusiva dos cards de valores conforme situação do saldo
+  root.style.setProperty(
+    '--account-card-gradient',
+    `linear-gradient(135deg, ${scale.color} 0%, ${scale.colorDark} 100%)`
+  )
+  root.style.setProperty('--account-card-glow', scale.glow)
   root.style.setProperty('--card-glow-bg', `radial-gradient(circle, ${scale.glow} 0%, transparent 70%)`)
 
   const themeMeta = document.querySelector('meta[name="theme-color"]')
 
   if (isDark) {
+    // Ícones, botões e controles do app conforme cor escolhida pelo usuário (modo noturno)
+    root.style.setProperty('--color-primary', accent.colorLightDarkMode)
+    root.style.setProperty('--color-primary-light', accent.colorLightDarkMode)
+    root.style.setProperty('--color-primary-dark', accent.colorDark)
+    root.style.setProperty('--primary-gradient', accent.gradientDarkMode)
+    root.style.setProperty('--primary-glow', accent.glow)
+    root.style.setProperty('--primary-subtle', accent.subtleDark)
+    root.style.setProperty('--primary-border', accent.borderDark)
+    root.style.setProperty('--border-highlight', accent.borderDark)
+
     root.style.setProperty('--account-card-bg', scale.cardTintDark)
     root.style.setProperty('--card-tinted-bg', '#121221')
     root.style.setProperty('--card-border', 'rgba(255, 255, 255, 0.1)')
@@ -247,6 +379,16 @@ function applyThemeVariables() {
     root.style.setProperty('--date-scheme', 'dark')
     if (themeMeta) themeMeta.setAttribute('content', '#0b0a18')
   } else {
+    // Ícones, botões e controles do app conforme cor escolhida pelo usuário (modo claro)
+    root.style.setProperty('--color-primary', accent.color)
+    root.style.setProperty('--color-primary-light', accent.color)
+    root.style.setProperty('--color-primary-dark', accent.colorDark)
+    root.style.setProperty('--primary-gradient', accent.gradient)
+    root.style.setProperty('--primary-glow', accent.glow)
+    root.style.setProperty('--primary-subtle', accent.subtleLight)
+    root.style.setProperty('--primary-border', accent.borderLight)
+    root.style.setProperty('--border-highlight', accent.borderLight)
+
     // Modo claro: app branco e apenas os cards dos valores recebem cor
     root.style.setProperty('--account-card-bg', scale.cardTintLight)
     root.style.setProperty('--card-tinted-bg', '#ffffff')
@@ -279,8 +421,12 @@ async function syncThemeFromApi() {
     if (data.themeMode && ['dark', 'amoled', 'light'].includes(data.themeMode)) {
       currentMode.value = data.themeMode
       localStorage.setItem(STORAGE_THEME_MODE_KEY, data.themeMode)
-      applyThemeVariables()
     }
+    if (data.accentColor && ACCENT_COLORS.some((a) => a.id === data.accentColor)) {
+      currentAccentId.value = data.accentColor
+      localStorage.setItem(STORAGE_ACCENT_KEY, data.accentColor)
+    }
+    applyThemeVariables()
   } catch (e) {
     // ignore offline
   }
@@ -306,6 +452,10 @@ export function useTheme() {
       if (savedMode && ['dark', 'amoled', 'light'].includes(savedMode)) {
         currentMode.value = savedMode
       }
+      const savedAccent = localStorage.getItem(STORAGE_ACCENT_KEY) as AccentColorId
+      if (savedAccent && ACCENT_COLORS.some((a) => a.id === savedAccent)) {
+        currentAccentId.value = savedAccent
+      }
     } catch (e) {
       // Ignora erro de localStorage
     }
@@ -324,6 +474,17 @@ export function useTheme() {
     persistThemeToApi({ themeMode: mode })
   }
 
+  function setAccentColor(accentId: AccentColorId) {
+    currentAccentId.value = accentId
+    try {
+      localStorage.setItem(STORAGE_ACCENT_KEY, accentId)
+    } catch {
+      // ignore
+    }
+    applyThemeVariables()
+    persistThemeToApi({ accentColor: accentId })
+  }
+
   function syncAccentByBalance(balance: number) {
     const nextScale = resolveBalanceScaleId(balance)
     if (currentScaleId.value !== nextScale) {
@@ -336,11 +497,15 @@ export function useTheme() {
     currentMode,
     currentScaleId,
     currentScale,
+    currentAccentId,
+    currentAccent,
+    accentColors: ACCENT_COLORS,
     balanceScales: BALANCE_SCALES,
     isThemeModalOpen,
     initTheme,
     syncThemeFromApi,
     setMode,
+    setAccentColor,
     syncAccentByBalance,
   }
 }

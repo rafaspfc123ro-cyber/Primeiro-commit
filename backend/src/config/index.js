@@ -23,3 +23,6 @@ export const DATABASE_URL =
   process.env.POSTGRES_PRISMA_URL ||
   ''
 export const DB_SSL = process.env.DB_SSL || ''
+export const VAPID_PUBLIC_KEY = process.env.VAPID_PUBLIC_KEY || ''
+export const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY || ''
+export const VAPID_SUBJECT = process.env.VAPID_SUBJECT || 'mailto:contato@financontrol.app'

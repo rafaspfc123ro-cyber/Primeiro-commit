@@ -1,5 +1,6 @@
 import crypto from 'node:crypto'
 import db from '../db/connection.js'
+import { sendJointNotificationToOthers } from '../services/push.service.js'
 
 function splitJointAmount(total) {
   const safeTotal = Number.isFinite(total) && total > 0 ? Math.round(total * 100) / 100 : 0
@@ -42,7 +43,8 @@ export const JointController = {
 
   async create(req, res) {
     try {
-      const { kind = 'deposit', withdrawTarget, amount, description, date } = req.body || {}
+      const { kind = 'deposit', withdrawTarget, amount, description, date, excludeEndpoint } =
+        req.body || {}
       const numericAmount = Math.round(Number(amount) * 100) / 100
 
       if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
@@ -105,6 +107,23 @@ export const JointController = {
         if (created.error) {
           return res.status(400).json({ error: created.error })
         }
+
+        try {
+          await sendJointNotificationToOthers({
+            actorUserId: req.user.id,
+            actorName: authorName,
+            excludeEndpoint,
+            kind: 'withdraw',
+            amount: numericAmount,
+            freeAmount: created.entry.freeAmount,
+            lockedAmount: created.entry.lockedAmount,
+            withdrawTarget: target,
+            description: created.entry.description,
+          })
+        } catch (pushErr) {
+          console.warn('Aviso ao enviar push de saída na Conta Conjunta:', pushErr.message)
+        }
+
         return res.status(201).json(created.entry)
       }
 
@@ -118,6 +137,21 @@ export const JointController = {
          VALUES ($1, 'deposit', NULL, $2, $3, $4, $5, $6, $7, $8)`,
         [id, numericAmount, freeAmount, lockedAmount, cleanDesc, cleanDate, authorName, req.user.id]
       )
+
+      try {
+        await sendJointNotificationToOthers({
+          actorUserId: req.user.id,
+          actorName: authorName,
+          excludeEndpoint,
+          kind: 'deposit',
+          amount: numericAmount,
+          freeAmount,
+          lockedAmount,
+          description: cleanDesc,
+        })
+      } catch (pushErr) {
+        console.warn('Aviso ao enviar push de entrada na Conta Conjunta:', pushErr.message)
+      }
 
       res.status(201).json({
         id,

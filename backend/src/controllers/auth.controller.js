@@ -256,6 +256,7 @@ export const AuthController = {
         await tx.execute('DELETE FROM mobile_wallet WHERE user_id = $1', [id])
         await tx.execute('DELETE FROM user_settings WHERE user_id = $1', [id])
         await tx.execute('DELETE FROM sync_profiles WHERE user_id = $1', [id])
+        await tx.execute('DELETE FROM push_subscriptions WHERE user_id = $1', [id])
         await tx.execute('DELETE FROM user_sessions WHERE user_id = $1', [id])
         await tx.execute('DELETE FROM users WHERE id = $1', [id])
       })
