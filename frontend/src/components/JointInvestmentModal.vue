@@ -40,6 +40,16 @@ const remainingAfterWithdraw = computed(() =>
   Math.max(0, Math.round((selectedAvailable.value - parsedAmount.value) * 100) / 100)
 )
 
+function closeAndResetViewport() {
+  if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+    document.activeElement.blur()
+  }
+  if (typeof window !== 'undefined') {
+    window.scrollTo({ top: window.scrollY, left: 0 })
+  }
+  emit('close')
+}
+
 async function handleSubmit() {
   errorMsg.value = ''
   if (parsedAmount.value <= 0) {
@@ -49,7 +59,7 @@ async function handleSubmit() {
 
   if (mode.value === 'deposit') {
     await addInvestment(parsedAmount.value, description.value, date.value, currentUserName.value)
-    emit('close')
+    closeAndResetViewport()
     return
   }
 
@@ -64,12 +74,12 @@ async function handleSubmit() {
     errorMsg.value = res.error || 'Não foi possível registrar a saída.'
     return
   }
-  emit('close')
+  closeAndResetViewport()
 }
 </script>
 
 <template>
-  <div class="modal-backdrop" @click.self="emit('close')">
+  <div class="modal-backdrop" @click.self="closeAndResetViewport">
     <div class="bottom-sheet" role="dialog" aria-modal="true" aria-label="Movimentação Conta Conjunta">
       <div class="sheet-handle"></div>
 
@@ -84,7 +94,7 @@ async function handleSubmit() {
             }}
           </p>
         </div>
-        <button type="button" class="close-btn" @click="emit('close')" title="Fechar">
+        <button type="button" class="close-btn" @click="closeAndResetViewport" title="Fechar">
           <X :size="18" />
         </button>
       </div>
@@ -155,7 +165,6 @@ async function handleSubmit() {
             type="text"
             inputmode="decimal"
             placeholder="0,00"
-            autofocus
             required
           />
         </div>
@@ -395,12 +404,13 @@ async function handleSubmit() {
 
 .field-group input {
   width: 100%;
+  min-width: 0;
   padding: 0.72rem 0.85rem;
   border-radius: 12px;
   background: var(--bg-surface-elevated);
   border: 1px solid var(--border-subtle);
   color: var(--text-primary);
-  font-size: 0.95rem;
+  font-size: 1rem;
   outline: none;
 }
 

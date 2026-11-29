@@ -67,6 +67,7 @@ body {
   -webkit-text-size-adjust: 100%;
   overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior-x: none;
   -webkit-overflow-scrolling: touch;
   touch-action: manipulation;
 }
@@ -218,17 +219,27 @@ html[data-theme='light'] .deduction-alert .deduction-amount {
 /* Ajustes responsivos globais para Bottom Sheets e Modais (Mobile First) */
 .modal-backdrop {
   padding: 0;
+  overflow: hidden;
 }
 
 .bottom-sheet,
 .modal-sheet {
   width: 100% !important;
   max-width: 100% !important;
-  max-height: 90dvh !important;
+  max-height: 88dvh !important;
+  min-width: 0;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   padding-bottom: calc(1.5rem + var(--sab)) !important;
   overflow-x: hidden;
+}
+
+@media (max-width: 639px) {
+  input:not([type='checkbox']):not([type='radio']),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
 }
 
 @media (min-width: 640px) {

@@ -51,7 +51,17 @@ const availableCategories = computed(() => {
   return dynamicCategories.value.filter((cat) => cat.label !== 'Salário' && cat.label !== 'Investimentos')
 })
 
+function resetMobileViewport() {
+  if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+    document.activeElement.blur()
+  }
+  if (typeof window !== 'undefined') {
+    window.scrollTo({ top: window.scrollY, left: 0 })
+  }
+}
+
 function handleClose() {
+  resetMobileViewport()
   closeTransactionModal()
   emit('close')
 }
@@ -172,7 +182,6 @@ async function handleSubmit() {
             inputmode="decimal"
             required
             class="amount-input"
-            autofocus
           />
         </div>
 
@@ -287,11 +296,12 @@ async function handleSubmit() {
   background: var(--bg-modal, #121214);
   border: 1px solid var(--primary-border, rgba(255, 255, 255, 0.08));
   width: 100%;
-  max-width: 480px;
-  max-height: 92vh;
+  max-width: 460px;
+  max-height: 88dvh;
   overflow-y: auto;
-  border-radius: 28px 28px 0 0;
-  padding: 1rem 1.4rem 2.2rem;
+  overflow-x: hidden;
+  border-radius: 26px 26px 0 0;
+  padding: 0.9rem 1.05rem calc(1.5rem + var(--sab));
   box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.55);
   animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -423,10 +433,11 @@ async function handleSubmit() {
 .amount-input {
   background: transparent;
   border: none;
-  font-size: 2.1rem;
+  font-size: clamp(1.55rem, 6vw, 2rem);
   font-weight: 800;
   color: var(--text-primary, #ffffff);
   width: 100%;
+  min-width: 0;
   text-align: left;
   outline: none;
   font-family: inherit;
@@ -467,9 +478,10 @@ async function handleSubmit() {
   background: transparent;
   border: none;
   outline: none;
-  font-size: 0.95rem;
+  font-size: 1rem;
   color: var(--text-primary, #ffffff);
   width: 100%;
+  min-width: 0;
 }
 
 .clean-input::placeholder {
