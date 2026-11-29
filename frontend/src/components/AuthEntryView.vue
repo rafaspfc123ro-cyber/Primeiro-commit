@@ -1,29 +1,27 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Wallet, LogIn, Users, UserPlus, ArrowLeft, Eye, EyeOff } from 'lucide-vue-next'
+import { Wallet, LogIn, Users, UserPlus, Eye, EyeOff, LogOut } from 'lucide-vue-next'
 import { useAuth } from '../composables/useAuth'
 
-type AuthStep = 'choose' | 'login' | 'register'
+type AuthStep = 'login' | 'register'
 
-const { hasAccount, registerAndLogin, login, enterJointAccount } = useAuth()
+const {
+  activeMode,
+  hasAccount,
+  currentUserName,
+  isCurrentUserMaster,
+  registerAndLogin,
+  login,
+  enterPersonalApp,
+  enterJointAccount,
+  exitToEntry,
+} = useAuth()
 
-const step = ref<AuthStep>('choose')
+const step = ref<AuthStep>(hasAccount.value ? 'login' : 'register')
 const name = ref('')
 const password = ref('')
 const showPassword = ref(false)
 const errorMessage = ref('')
-
-function handleOpenLogin() {
-  errorMessage.value = ''
-  name.value = ''
-  password.value = ''
-  step.value = hasAccount.value ? 'login' : 'register'
-}
-
-function handleBackToChoose() {
-  errorMessage.value = ''
-  step.value = 'choose'
-}
 
 function handleRegisterSubmit() {
   errorMessage.value = ''
@@ -62,26 +60,37 @@ function handleLoginSubmit() {
       <div class="hero-icon-badge">
         <Wallet :size="30" :stroke-width="2.2" />
       </div>
-      <h1 class="hero-title">FINANCONTROL</h1>
+      <h1 class="hero-title">
+        {{ activeMode === 'hub' ? `Olá, ${currentUserName}` : 'FINANCONTROL' }}
+      </h1>
       <p class="hero-subtitle">
-        Escolha como deseja acessar sua gestão financeira hoje
+        <template v-if="activeMode === 'hub'">
+          {{
+            isCurrentUserMaster
+              ? 'Usuário Master • Escolha onde deseja entrar'
+              : 'Escolha onde deseja entrar'
+          }}
+        </template>
+        <template v-else>
+          Faça login para acessar sua gestão financeira
+        </template>
       </p>
     </div>
 
-    <!-- Tela inicial com os 2 botões -->
-    <div v-if="step === 'choose'" class="choice-cards">
+    <!-- Tela Pós-Login: Controle de Gastos ou Conta Conjunta -->
+    <div v-if="activeMode === 'hub'" class="choice-cards">
       <button
         type="button"
         class="choice-btn primary-choice"
-        @click="handleOpenLogin"
+        @click="enterPersonalApp"
       >
         <div class="choice-icon-wrap primary">
-          <LogIn :size="22" :stroke-width="2.3" />
+          <Wallet :size="22" :stroke-width="2.3" />
         </div>
         <div class="choice-text">
-          <span class="choice-title">Login</span>
+          <span class="choice-title">Controle de Gastos</span>
           <span class="choice-desc">
-            {{ hasAccount ? 'Entrar no Controle de Gastos' : 'Primeiro acesso? Crie seu cadastro para entrar' }}
+            Suas movimentações e metas individuais
           </span>
         </div>
       </button>
@@ -89,7 +98,7 @@ function handleLoginSubmit() {
       <button
         type="button"
         class="choice-btn secondary-choice"
-        @click="enterJointAccount"
+        @click="enterJointAccount(false)"
       >
         <div class="choice-icon-wrap secondary">
           <Users :size="22" :stroke-width="2.3" />
@@ -97,9 +106,18 @@ function handleLoginSubmit() {
         <div class="choice-text">
           <span class="choice-title">Conta Conjunta</span>
           <span class="choice-desc">
-            Acesso direto sem login • Divisão automática 30% / 70%
+            Conta compartilhada • Divisão 30% / 70%
           </span>
         </div>
+      </button>
+
+      <button
+        type="button"
+        class="switch-link-btn logout-link"
+        @click="step = hasAccount ? 'login' : 'register'; name = ''; password = ''; errorMessage = ''; exitToEntry()"
+      >
+        <LogOut :size="15" />
+        <span>Sair da conta</span>
       </button>
     </div>
 
@@ -110,9 +128,6 @@ function handleLoginSubmit() {
       @submit.prevent="handleRegisterSubmit"
     >
       <div class="auth-card-header">
-        <button type="button" class="back-btn" @click="handleBackToChoose" title="Voltar">
-          <ArrowLeft :size="18" />
-        </button>
         <div>
           <h2>Criar Cadastro</h2>
           <p>
@@ -185,12 +200,9 @@ function handleLoginSubmit() {
       @submit.prevent="handleLoginSubmit"
     >
       <div class="auth-card-header">
-        <button type="button" class="back-btn" @click="handleBackToChoose" title="Voltar">
-          <ArrowLeft :size="18" />
-        </button>
         <div>
           <h2>Entrar</h2>
-          <p>Acesse seu Controle de Gastos</p>
+          <p>Acesse sua conta</p>
         </div>
       </div>
 
@@ -575,5 +587,14 @@ function handleLoginSubmit() {
   color: var(--color-primary-light);
   text-align: center;
   padding: 0.25rem;
+}
+
+.logout-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  margin-top: 0.35rem;
+  color: var(--text-secondary);
 }
 </style>

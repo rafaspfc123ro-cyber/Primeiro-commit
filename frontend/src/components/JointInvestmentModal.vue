@@ -7,6 +7,7 @@ import {
   type JointEntryKind,
   type JointBucketTarget,
 } from '../composables/useJointAccount'
+import { useAuth } from '../composables/useAuth'
 import { formatCurrency } from '../utils/formatters'
 
 const emit = defineEmits<{
@@ -14,6 +15,7 @@ const emit = defineEmits<{
 }>()
 
 const { freeBalance, lockedBalance, addInvestment, withdrawFromJoint } = useJointAccount()
+const { isCurrentUserMaster } = useAuth()
 
 const mode = ref<JointEntryKind>('deposit')
 const withdrawTarget = ref<JointBucketTarget>('free')
@@ -45,7 +47,7 @@ function handleSubmit() {
     return
   }
 
-  if (mode.value === 'deposit') {
+  if (mode.value === 'deposit' || !isCurrentUserMaster.value) {
     addInvestment(parsedAmount.value, description.value, date.value)
     emit('close')
     return
@@ -86,8 +88,8 @@ function handleSubmit() {
         </button>
       </div>
 
-      <!-- Alternar entre Entrada e Saída -->
-      <div class="mode-tabs">
+      <!-- Alternar entre Entrada e Saída (Saída exclusiva do usuário Master) -->
+      <div v-if="isCurrentUserMaster" class="mode-tabs">
         <button
           type="button"
           class="mode-tab"

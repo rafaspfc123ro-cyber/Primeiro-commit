@@ -64,18 +64,13 @@ function toggleNightMode() {
 }
 const { isNotesModalOpen, uncompletedCount, reloadNotesForActiveUser } = useNotes()
 const { isSyncModalOpen, syncCode, initDeviceSync } = useDeviceSync()
-const { activeMode, currentUserId, currentUserName, isCurrentUserMaster, exitToEntry } = useAuth()
+const { activeMode, currentUserId, currentUserName, isCurrentUserMaster, exitToHubOrEntry } = useAuth()
 const { isJointModalOpen, openJointModal, closeJointModal } = useJointAccount()
 const isUserManagementOpen = ref(false)
-const isSidebarOpen = ref(false)
 
 watch(currentUserId, () => {
   reloadForActiveUser()
   reloadNotesForActiveUser()
-})
-
-watch(activeMode, () => {
-  isSidebarOpen.value = false
 })
 
 watch(
@@ -96,8 +91,8 @@ onMounted(() => {
 <template>
   <div class="mobile-app-shell">
     <div class="mobile-device-frame">
-      <!-- Tela Inicial de Acesso (Login ou Conta Conjunta) -->
-      <AuthEntryView v-if="activeMode === 'entry'" />
+      <!-- Tela Inicial / Pós-Login (Controle de Gastos ou Conta Conjunta) -->
+      <AuthEntryView v-if="activeMode === 'entry' || activeMode === 'hub'" />
 
       <!-- App Principal (Controle de Gastos ou Conta Conjunta) -->
       <template v-else>
@@ -105,11 +100,12 @@ onMounted(() => {
         <header class="app-topbar">
           <div class="app-topbar-inner">
             <div
-              class="user-profile clickable"
-              :title="isSidebarOpen ? 'Fechar menu lateral' : 'Abrir menu lateral'"
-              @click="isSidebarOpen = !isSidebarOpen"
+              class="user-profile"
+              :class="{ clickable: activeMode === 'personal' }"
+              :title="activeMode === 'personal' ? 'Ver Carteira do Celular' : 'Conta Conjunta'"
+              @click="activeMode === 'personal' && (isWalletModalOpen = true)"
             >
-              <div class="avatar-circle" :class="{ active: isSidebarOpen }">
+              <div class="avatar-circle">
                 <Users v-if="activeMode === 'joint'" :size="18" :stroke-width="2.2" />
                 <Wallet v-else :size="18" :stroke-width="2.2" />
               </div>
@@ -212,96 +208,83 @@ onMounted(() => {
           <RouterView v-else />
         </main>
 
-        <!-- Backdrop para fechar barra lateral ao tocar fora -->
-        <transition name="modal-fade">
-          <div
-            v-if="isSidebarOpen"
-            class="sidebar-backdrop"
-            @click="isSidebarOpen = false"
-          ></div>
-        </transition>
+        <!-- Barra de Navegação Inferior Fixa -->
+        <nav class="floating-dock" aria-label="Navegação principal">
+          <template v-if="activeMode === 'personal'">
+            <!-- Tab: Início -->
+            <RouterLink
+              to="/"
+              class="dock-tab"
+              :class="{ active: route.path === '/' }"
+            >
+              <Home :size="20" :stroke-width="route.path === '/' ? 2.5 : 2" class="tab-icon" />
+              <span class="tab-label">Início</span>
+            </RouterLink>
 
-        <!-- Barra de Navegação Lateral (oculta por padrão, abre ao clicar na carteira) -->
-        <transition name="sidebar-slide">
-          <aside v-if="isSidebarOpen" class="side-dock" aria-label="Navegação principal">
-            <template v-if="activeMode === 'personal'">
-              <!-- Tab: Início -->
-              <RouterLink
-                to="/"
-                class="dock-tab"
-                :class="{ active: route.path === '/' }"
-                @click="isSidebarOpen = false"
-              >
-                <Home :size="20" :stroke-width="route.path === '/' ? 2.5 : 2" class="tab-icon" />
-                <span class="tab-label">Início</span>
-              </RouterLink>
+            <!-- Tab: Dashboard -->
+            <RouterLink
+              to="/dashboard"
+              class="dock-tab"
+              :class="{ active: route.path === '/dashboard' }"
+            >
+              <BarChart3 :size="20" :stroke-width="route.path === '/dashboard' ? 2.5 : 2" class="tab-icon" />
+              <span class="tab-label">Dashboard</span>
+            </RouterLink>
 
-              <!-- Tab: Dashboard -->
-              <RouterLink
-                to="/dashboard"
-                class="dock-tab"
-                :class="{ active: route.path === '/dashboard' }"
-                @click="isSidebarOpen = false"
-              >
-                <BarChart3 :size="20" :stroke-width="route.path === '/dashboard' ? 2.5 : 2" class="tab-icon" />
-                <span class="tab-label">Dashboard</span>
-              </RouterLink>
-
-              <!-- Tab: Metas -->
-              <button
-                type="button"
-                class="dock-tab"
-                :class="{ active: isBudgetModalOpen }"
-                @click="isBudgetModalOpen = true; isSidebarOpen = false"
-              >
-                <Target :size="20" :stroke-width="isBudgetModalOpen ? 2.5 : 2" class="tab-icon" />
-                <span class="tab-label">Metas</span>
-              </button>
-
-              <!-- Tab: Extrato -->
-              <button
-                type="button"
-                class="dock-tab"
-                :class="{ active: isMovementsModalOpen }"
-                @click="isMovementsModalOpen = true; isSidebarOpen = false"
-              >
-                <Receipt :size="20" :stroke-width="isMovementsModalOpen ? 2.5 : 2" class="tab-icon" />
-                <span class="tab-label">Extrato</span>
-              </button>
-            </template>
-
-            <template v-else>
-              <button type="button" class="dock-tab active" @click="isSidebarOpen = false">
-                <Users :size="20" :stroke-width="2.5" class="tab-icon" />
-                <span class="tab-label">Conjunta</span>
-              </button>
-            </template>
-
-            <!-- Botão Gerenciar Usuários (Apenas Usuário Master) -->
+            <!-- Tab: Metas -->
             <button
-              v-if="activeMode === 'personal' && isCurrentUserMaster"
               type="button"
               class="dock-tab"
-              :class="{ active: isUserManagementOpen }"
-              title="Gerenciar Usuários (Master)"
-              @click="isUserManagementOpen = true; isSidebarOpen = false"
+              :class="{ active: isBudgetModalOpen }"
+              @click="isBudgetModalOpen = true"
             >
-              <ShieldCheck :size="20" :stroke-width="isUserManagementOpen ? 2.5 : 2" class="tab-icon" />
-              <span class="tab-label">Master</span>
+              <Target :size="20" :stroke-width="isBudgetModalOpen ? 2.5 : 2" class="tab-icon" />
+              <span class="tab-label">Metas</span>
             </button>
 
-            <!-- Botão Sair / Trocar Modo -->
+            <!-- Tab: Extrato -->
             <button
               type="button"
-              class="dock-tab dock-exit-btn"
-              title="Voltar para tela inicial"
-              @click="isSidebarOpen = false; exitToEntry()"
+              class="dock-tab"
+              :class="{ active: isMovementsModalOpen }"
+              @click="isMovementsModalOpen = true"
             >
-              <LogOut :size="19" :stroke-width="2.1" class="tab-icon" />
-              <span class="tab-label">Sair</span>
+              <Receipt :size="20" :stroke-width="isMovementsModalOpen ? 2.5 : 2" class="tab-icon" />
+              <span class="tab-label">Extrato</span>
             </button>
-          </aside>
-        </transition>
+          </template>
+
+          <template v-else>
+            <button type="button" class="dock-tab active">
+              <Users :size="20" :stroke-width="2.5" class="tab-icon" />
+              <span class="tab-label">Conjunta</span>
+            </button>
+          </template>
+
+          <!-- Botão Gerenciar Usuários (Apenas Usuário Master) -->
+          <button
+            v-if="activeMode === 'personal' && isCurrentUserMaster"
+            type="button"
+            class="dock-tab"
+            :class="{ active: isUserManagementOpen }"
+            title="Gerenciar Usuários (Master)"
+            @click="isUserManagementOpen = true"
+          >
+            <ShieldCheck :size="20" :stroke-width="isUserManagementOpen ? 2.5 : 2" class="tab-icon" />
+            <span class="tab-label">Master</span>
+          </button>
+
+          <!-- Botão Voltar ao Menu -->
+          <button
+            type="button"
+            class="dock-tab dock-exit-btn"
+            title="Voltar ao menu"
+            @click="exitToHubOrEntry()"
+          >
+            <LogOut :size="19" :stroke-width="2.1" class="tab-icon" />
+            <span class="tab-label">Voltar</span>
+          </button>
+        </nav>
 
         <!-- Botão Flutuante (+) no Canto Inferior Direito -->
         <button
@@ -641,75 +624,51 @@ onMounted(() => {
   }
 }
 
-/* Screen Content (Formato Celular com Rolagem Vertical + Espaço para Topbar) */
+/* Screen Content (Formato Celular com Rolagem Vertical + Espaço para Topbar e Dock Inferior) */
 .mobile-screen-content {
   flex: 1;
   width: 100%;
-  padding: calc(var(--topbar-height) + 0.9rem) max(0.85rem, var(--sar)) calc(5.75rem + var(--sab)) max(0.85rem, var(--sal));
+  padding: calc(var(--topbar-height) + 0.9rem) max(0.85rem, var(--sar)) calc(9rem + var(--sab)) max(0.85rem, var(--sal));
   -webkit-overflow-scrolling: touch;
   min-width: 0;
 }
 
-.sidebar-backdrop {
+/* Barra de Navegação Inferior Fixa */
+.floating-dock {
   position: fixed;
-  top: var(--topbar-height);
   bottom: 0;
   left: 50%;
   transform: translateX(-50%);
   width: 100%;
   max-width: 460px;
-  background: rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(2px);
-  z-index: 44;
-}
-
-/* Barra de Navegação Lateral (drawer sobreposto à esquerda) */
-.side-dock {
-  position: fixed;
-  top: var(--topbar-height);
-  bottom: 0;
-  left: max(0px, calc(50% - 230px));
-  width: var(--sidebar-width);
-  background: var(--bg-surface-glass, rgba(17, 24, 39, 0.96));
+  background: var(--bg-surface-glass, rgba(255, 255, 255, 0.94));
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
-  border-right: 1px solid var(--primary-border, rgba(255, 255, 255, 0.08));
-  padding: 0.75rem 0.3rem calc(0.75rem + var(--sab)) max(0.3rem, var(--sal));
+  border-top: 1px solid var(--card-border, rgba(15, 23, 42, 0.08));
+  border-radius: 20px 20px 0 0;
+  padding: 0.4rem max(0.4rem, var(--sal)) calc(0.45rem + var(--sab)) max(0.4rem, var(--sar));
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: flex-start;
-  gap: 0.5rem;
-  z-index: 48;
-  overflow-y: auto;
+  justify-content: space-around;
+  gap: 0.15rem;
+  z-index: 50;
   box-shadow:
-    8px 0 28px rgba(0, 0, 0, 0.35),
+    0 -8px 28px rgba(0, 0, 0, 0.14),
     0 0 20px var(--primary-subtle, rgba(99, 102, 241, 0.08));
 }
 
-.sidebar-slide-enter-active,
-.sidebar-slide-leave-active {
-  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
-}
-
-.sidebar-slide-enter-from,
-.sidebar-slide-leave-to {
-  transform: translateX(-100%);
-  opacity: 0;
-}
-
 .dock-tab {
-  width: 100%;
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.22rem;
+  gap: 0.2rem;
   color: var(--text-secondary, #94a3b8);
-  font-size: 0.62rem;
+  font-size: 0.64rem;
   font-weight: 600;
   text-decoration: none;
-  padding: 0.55rem 0.2rem;
+  padding: 0.4rem 0.2rem;
   border-radius: 14px;
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   user-select: none;
@@ -750,7 +709,6 @@ onMounted(() => {
 }
 
 .dock-exit-btn {
-  margin-top: auto;
   color: var(--text-muted, #64748b);
 }
 
@@ -758,10 +716,10 @@ onMounted(() => {
   color: var(--color-danger, #f43f5e);
 }
 
-/* Botão Flutuante (+) no Canto Inferior Direito */
+/* Botão Flutuante (+) no Canto Inferior Direito acima da barra */
 .floating-fab {
   position: fixed;
-  bottom: calc(1.25rem + var(--sab));
+  bottom: calc(5.2rem + var(--sab));
   right: max(1rem, calc(50% - 230px + 1rem));
   width: 52px;
   height: 52px;
@@ -803,12 +761,12 @@ onMounted(() => {
   }
 
   .mobile-screen-content {
-    padding: calc(var(--topbar-height) + 1rem) max(1rem, var(--sar)) calc(6rem + var(--sab)) max(1rem, var(--sal));
+    padding: calc(var(--topbar-height) + 1rem) max(1rem, var(--sar)) calc(9.5rem + var(--sab)) max(1rem, var(--sal));
   }
 
   .dock-tab {
-    font-size: 0.66rem;
-    padding: 0.6rem 0.25rem;
+    font-size: 0.68rem;
+    padding: 0.45rem 0.25rem;
   }
 
   .floating-fab {

@@ -11,7 +11,7 @@ export interface RegisteredUser {
   createdAt: string
 }
 
-export type AppMode = 'entry' | 'personal' | 'joint'
+export type AppMode = 'entry' | 'hub' | 'personal' | 'joint'
 
 const USERS_STORAGE_KEY = 'financontrol_users_v2'
 const CURRENT_USER_ID_KEY = 'financontrol_current_user_id_v2'
@@ -161,7 +161,7 @@ export function useAuth() {
     users.value = [...users.value, newUser]
     saveUsers(users.value)
     setCurrentUser(newUser.id)
-    persistMode('personal')
+    persistMode('hub')
     return { ok: true }
   }
 
@@ -177,7 +177,7 @@ export function useAuth() {
     }
 
     setCurrentUser(found.id)
-    persistMode('personal')
+    persistMode('hub')
     return { ok: true }
   }
 
@@ -236,11 +236,27 @@ export function useAuth() {
     return { ok: true }
   }
 
-  function enterJointAccount() {
+  function enterPersonalApp() {
+    persistMode('personal')
+  }
+
+  function enterJointAccount(fromEntry = false) {
+    if (fromEntry) {
+      setCurrentUser(null)
+    }
     persistMode('joint')
   }
 
+  function exitToHubOrEntry() {
+    if (currentUser.value) {
+      persistMode('hub')
+    } else {
+      persistMode('entry')
+    }
+  }
+
   function exitToEntry() {
+    setCurrentUser(null)
     persistMode('entry')
   }
 
@@ -256,7 +272,9 @@ export function useAuth() {
     login,
     updateUser,
     deleteUser,
+    enterPersonalApp,
     enterJointAccount,
+    exitToHubOrEntry,
     exitToEntry,
   }
 }

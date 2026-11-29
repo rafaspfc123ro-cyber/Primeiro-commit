@@ -14,6 +14,7 @@ import {
 import AnimatedCounter from './AnimatedCounter.vue'
 import { useJointAccount } from '../composables/useJointAccount'
 import { useTheme, resolveBalanceScaleId } from '../composables/useTheme'
+import { useAuth } from '../composables/useAuth'
 import { formatCurrency, formatDate } from '../utils/formatters'
 
 const {
@@ -25,6 +26,7 @@ const {
   openJointModal,
 } = useJointAccount()
 
+const { isCurrentUserMaster } = useAuth()
 const { balanceScales } = useTheme()
 const isPrivate = ref(false)
 
@@ -120,14 +122,18 @@ const totalScale = computed(() => getScaleOption(totalGeneral.value))
           <h3>Movimentações</h3>
         </div>
         <button type="button" class="quick-add-link" @click="openJointModal">
-          + Entrada / Saída
+          {{ isCurrentUserMaster ? '+ Entrada / Saída' : '+ Adicionar' }}
         </button>
       </div>
 
       <div v-if="entries.length === 0" class="empty-state">
         <Wallet :size="28" class="empty-icon" />
         <p>Nenhum valor movimentado ainda.</p>
-        <span>Toque no botão <strong>+</strong> no canto para adicionar um investimento (30% / 70%) ou registrar uma saída.</span>
+        <span>
+          Toque no botão <strong>+</strong> no canto para adicionar um investimento (30% / 70%){{
+            isCurrentUserMaster ? ' ou registrar uma saída' : ''
+          }}.
+        </span>
       </div>
 
       <ul v-else class="entries-list">
@@ -161,6 +167,7 @@ const totalScale = computed(() => getScaleOption(totalGeneral.value))
               {{ item.kind === 'withdraw' ? '− ' : '+ ' }}{{ isPrivate ? '••••' : formatCurrency(item.amount) }}
             </span>
             <button
+              v-if="isCurrentUserMaster"
               type="button"
               class="delete-entry-btn"
               title="Remover registro"
