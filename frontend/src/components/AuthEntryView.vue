@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
 import { Wallet, LogIn, Users, UserPlus, Eye, EyeOff, LogOut, ShieldCheck } from 'lucide-vue-next'
 import { useAuth } from '../composables/useAuth'
 
@@ -12,32 +12,63 @@ const {
   currentUserName,
   isCurrentUserMaster,
   isUserManagementOpen,
+  checkAuthStatus,
   registerAndLogin,
   login,
+  fetchUsers,
   enterPersonalApp,
   enterJointAccount,
   exitToEntry,
 } = useAuth()
 
-const step = ref<AuthStep>(hasAccount.value ? 'login' : 'register')
+const step = ref<AuthStep>('login')
 const name = ref('')
 const password = ref('')
 const showPassword = ref(false)
 const errorMessage = ref('')
+const isSubmitting = ref(false)
 
-function handleRegisterSubmit() {
+onMounted(async () => {
+  const exists = await checkAuthStatus()
+  if (!exists) {
+    step.value = 'register'
+  } else {
+    step.value = 'login'
+  }
+  if (activeMode.value === 'hub' && isCurrentUserMaster.value) {
+    fetchUsers()
+  }
+})
+
+async function handleRegisterSubmit() {
+  if (isSubmitting.value) return
   errorMessage.value = ''
-  const res = registerAndLogin(name.value, password.value)
-  if (!res.ok) {
-    errorMessage.value = res.error || 'Erro ao criar cadastro.'
+  isSubmitting.value = true
+  try {
+    const res = await registerAndLogin(name.value, password.value)
+    if (!res.ok) {
+      errorMessage.value = res.error || 'Erro ao criar cadastro.'
+    } else if (isCurrentUserMaster.value) {
+      fetchUsers()
+    }
+  } finally {
+    isSubmitting.value = false
   }
 }
 
-function handleLoginSubmit() {
+async function handleLoginSubmit() {
+  if (isSubmitting.value) return
   errorMessage.value = ''
-  const res = login(name.value, password.value)
-  if (!res.ok) {
-    errorMessage.value = res.error || 'Erro ao entrar.'
+  isSubmitting.value = true
+  try {
+    const res = await login(name.value, password.value)
+    if (!res.ok) {
+      errorMessage.value = res.error || 'Erro ao entrar.'
+    } else if (isCurrentUserMaster.value) {
+      fetchUsers()
+    }
+  } finally {
+    isSubmitting.value = false
   }
 }
 </script>
@@ -117,7 +148,7 @@ function handleLoginSubmit() {
         v-if="isCurrentUserMaster"
         type="button"
         class="choice-btn secondary-choice"
-        @click="isUserManagementOpen = true"
+        @click="fetchUsers(); isUserManagementOpen = true"
       >
         <div class="choice-icon-wrap secondary">
           <ShieldCheck :size="22" :stroke-width="2.3" />
@@ -197,9 +228,9 @@ function handleLoginSubmit() {
         </div>
       </div>
 
-      <button type="submit" class="submit-auth-btn">
+      <button type="submit" class="submit-auth-btn" :disabled="isSubmitting">
         <UserPlus :size="18" />
-        <span>Cadastrar e Entrar</span>
+        <span>{{ isSubmitting ? 'Cadastrando...' : 'Cadastrar e Entrar' }}</span>
       </button>
 
       <button
@@ -263,9 +294,9 @@ function handleLoginSubmit() {
         </div>
       </div>
 
-      <button type="submit" class="submit-auth-btn">
+      <button type="submit" class="submit-auth-btn" :disabled="isSubmitting">
         <LogIn :size="18" />
-        <span>Entrar no App</span>
+        <span>{{ isSubmitting ? 'Entrando...' : 'Entrar no App' }}</span>
       </button>
 
       <button
@@ -509,19 +540,6 @@ function handleLoginSubmit() {
   color: var(--text-secondary);
 }
 
-.back-btn {
-  width: 36px;
-  height: 36px;
-  border-radius: 12px;
-  background: var(--bg-surface-elevated);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-primary);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
 .auth-error {
   background: var(--color-danger-bg);
   border: 1px solid rgba(244, 63, 94, 0.35);
@@ -593,7 +611,12 @@ function handleLoginSubmit() {
   justify-content: center;
   gap: 0.5rem;
   box-shadow: 0 8px 20px var(--primary-glow);
-  transition: transform 0.15s ease;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+.submit-auth-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
 }
 
 .submit-auth-btn:active {

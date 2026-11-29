@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
 import { X, ShieldCheck, Pencil, Trash2, Check } from 'lucide-vue-next'
 import { useAuth, type RegisteredUser } from '../composables/useAuth'
 
@@ -7,13 +7,17 @@ const emit = defineEmits<{
   (e: 'close'): void
 }>()
 
-const { users, currentUserId, updateUser, deleteUser } = useAuth()
+const { users, currentUserId, fetchUsers, updateUser, deleteUser } = useAuth()
 
 const editingId = ref<string | null>(null)
 const editName = ref('')
 const editPassword = ref('')
 const errorMsg = ref('')
 const confirmDeleteId = ref<string | null>(null)
+
+onMounted(() => {
+  fetchUsers()
+})
 
 function startEdit(user: RegisteredUser) {
   errorMsg.value = ''
@@ -30,9 +34,9 @@ function cancelEdit() {
   errorMsg.value = ''
 }
 
-function saveEdit(userId: string) {
+async function saveEdit(userId: string) {
   errorMsg.value = ''
-  const res = updateUser(userId, editName.value, editPassword.value)
+  const res = await updateUser(userId, editName.value, editPassword.value)
   if (!res.ok) {
     errorMsg.value = res.error || 'Erro ao atualizar usuário.'
     return
@@ -40,13 +44,13 @@ function saveEdit(userId: string) {
   cancelEdit()
 }
 
-function handleDelete(userId: string) {
+async function handleDelete(userId: string) {
   errorMsg.value = ''
   if (confirmDeleteId.value !== userId) {
     confirmDeleteId.value = userId
     return
   }
-  const res = deleteUser(userId)
+  const res = await deleteUser(userId)
   if (!res.ok) {
     errorMsg.value = res.error || 'Erro ao excluir usuário.'
     return

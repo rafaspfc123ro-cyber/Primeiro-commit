@@ -1,14 +1,16 @@
 import db from '../db/connection.js'
 
 export const BudgetController = {
-  // Listar apenas orçamentos vinculados a categorias ativas de despesa
+  // Listar apenas orçamentos do usuário autenticado vinculados às suas categorias de despesa
   async getAll(req, res) {
     try {
+      const userId = req.user.id
       const rows = await db.query(
         `SELECT cb.category, cb.amount
          FROM category_budgets cb
-         INNER JOIN categories c ON c.label = cb.category
-         WHERE c.default_type = 'despesa'`
+         INNER JOIN categories c ON c.label = cb.category AND c.user_id = cb.user_id
+         WHERE cb.user_id = $1 AND c.default_type = 'despesa'`,
+        [userId]
       )
       res.json(rows.map((r) => ({ ...r, amount: Number(r.amount) })))
     } catch (error) {
@@ -17,10 +19,11 @@ export const BudgetController = {
     }
   },
 
-  // Atualizar ou inserir orçamento de uma categoria específica
+  // Atualizar ou inserir orçamento de uma categoria do usuário autenticado
   async upsert(req, res) {
     try {
-      const { category } = req.params
+      const userId = req.user.id
+      const category = decodeURIComponent(req.params.category)
       const { amount } = req.body
 
       const numericAmount = Number(amount)
@@ -30,11 +33,11 @@ export const BudgetController = {
 
       await db.execute(
         `
-        INSERT INTO category_budgets (category, amount)
-        VALUES ($1, $2)
-        ON CONFLICT(category) DO UPDATE SET amount = excluded.amount
+        INSERT INTO category_budgets (user_id, category, amount)
+        VALUES ($1, $2, $3)
+        ON CONFLICT(user_id, category) DO UPDATE SET amount = excluded.amount
       `,
-        [category, numericAmount]
+        [userId, category, numericAmount]
       )
 
       res.json({ category, amount: numericAmount })
@@ -44,9 +47,10 @@ export const BudgetController = {
     }
   },
 
-  // Atualizar múltiplos orçamentos em lote
+  // Atualizar múltiplos orçamentos em lote do usuário autenticado
   async upsertBatch(req, res) {
     try {
+      const userId = req.user.id
       const { budgets } = req.body
       if (!Array.isArray(budgets)) {
         return res.status(400).json({ error: 'Formato inválido. Esperado array de orçamentos' })
@@ -58,15 +62,15 @@ export const BudgetController = {
           if (!isNaN(val) && val >= 0) {
             await tx.execute(
               `
-              INSERT INTO category_budgets (category, amount)
-              VALUES ($1, $2)
-              ON CONFLICT(category) DO UPDATE SET amount = excluded.amount
+              INSERT INTO category_budgets (user_id, category, amount)
+              VALUES ($1, $2, $3)
+              ON CONFLICT(user_id, category) DO UPDATE SET amount = excluded.amount
             `,
-              [b.category, val]
+              [userId, b.category, val]
             )
           }
         }
-        return tx.query('SELECT category, amount FROM category_budgets')
+        return tx.query('SELECT category, amount FROM category_budgets WHERE user_id = $1', [userId])
       })
 
       res.json(allBudgets.map((r) => ({ ...r, amount: Number(r.amount) })))

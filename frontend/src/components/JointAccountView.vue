@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import {
   Eye,
   EyeOff,
@@ -22,9 +22,14 @@ const {
   freeBalance,
   lockedBalance,
   totalGeneral,
+  fetchJointEntries,
   removeInvestment,
   openJointModal,
 } = useJointAccount()
+
+onMounted(() => {
+  fetchJointEntries()
+})
 
 const { isCurrentUserMaster } = useAuth()
 const { balanceScales } = useTheme()

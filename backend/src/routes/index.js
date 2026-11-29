@@ -1,4 +1,6 @@
 import { Router } from 'express'
+import authRoutes from './auth.routes.js'
+import jointRoutes from './joint.routes.js'
 import transactionRoutes from './transaction.routes.js'
 import budgetRoutes from './budget.routes.js'
 import categoryRoutes from './category.routes.js'
@@ -11,6 +13,8 @@ import syncRoutes from './sync.routes.js'
 
 const router = Router()
 
+router.use('/auth', authRoutes)
+router.use('/joint', jointRoutes)
 router.use('/transactions', transactionRoutes)
 router.use('/budgets', budgetRoutes)
 router.use('/categories', categoryRoutes)

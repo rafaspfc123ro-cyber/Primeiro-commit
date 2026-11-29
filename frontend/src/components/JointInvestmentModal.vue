@@ -40,7 +40,7 @@ const remainingAfterWithdraw = computed(() =>
   Math.max(0, Math.round((selectedAvailable.value - parsedAmount.value) * 100) / 100)
 )
 
-function handleSubmit() {
+async function handleSubmit() {
   errorMsg.value = ''
   if (parsedAmount.value <= 0) {
     errorMsg.value = 'Informe um valor maior que zero.'
@@ -48,12 +48,12 @@ function handleSubmit() {
   }
 
   if (mode.value === 'deposit') {
-    addInvestment(parsedAmount.value, description.value, date.value, currentUserName.value)
+    await addInvestment(parsedAmount.value, description.value, date.value, currentUserName.value)
     emit('close')
     return
   }
 
-  const res = withdrawFromJoint(
+  const res = await withdrawFromJoint(
     parsedAmount.value,
     withdrawTarget.value,
     description.value,

@@ -62,19 +62,25 @@ const {
   currentUserName,
   isCurrentUserMaster,
   isUserManagementOpen,
+  fetchUsers,
   exitToHubOrEntry,
 } = useAuth()
-const { isJointModalOpen, openJointModal, closeJointModal } = useJointAccount()
+const { isJointModalOpen, fetchJointEntries, openJointModal, closeJointModal } = useJointAccount()
 
 watch(currentUserId, () => {
   reloadForActiveUser()
   reloadNotesForActiveUser()
+  if (isCurrentUserMaster.value) {
+    fetchUsers()
+  }
 })
 
 watch(activeMode, (mode) => {
   if (mode === 'personal') {
     reloadForActiveUser()
     reloadNotesForActiveUser()
+  } else if (mode === 'joint') {
+    fetchJointEntries()
   }
 })
 
@@ -140,8 +146,8 @@ onMounted(() => {
                 type="button"
                 class="top-action-btn"
                 :class="{ active: isUserManagementOpen }"
-                title="Usuários Ativos (Master)"
-                @click="isUserManagementOpen = true"
+                title="Usuários Cadastrados (Master)"
+                @click="fetchUsers(); isUserManagementOpen = true"
               >
                 <ShieldCheck :size="17" :stroke-width="2.2" />
               </button>

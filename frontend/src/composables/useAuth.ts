@@ -5,260 +5,286 @@ export type UserRole = 'master' | 'user'
 export interface RegisteredUser {
   id: string
   name: string
-  normalizedName: string
-  password: string
   role: UserRole
-  createdAt: string
+  createdAt?: string
 }
 
 export type AppMode = 'entry' | 'hub' | 'personal' | 'joint'
 
-const USERS_STORAGE_KEY = 'financontrol_users_v2'
-const CURRENT_USER_ID_KEY = 'financontrol_current_user_id_v2'
-const SESSION_MODE_KEY = 'financontrol_active_mode_v1'
+const AUTH_TOKEN_KEY = 'financontrol_auth_token_v3'
+const AUTH_USER_KEY = 'financontrol_auth_user_v3'
 
-const users = ref<RegisteredUser[]>(loadUsers())
-const currentUserId = ref<string | null>(loadCurrentUserId())
+const users = ref<RegisteredUser[]>([])
+const authToken = ref<string>(loadStoredToken())
+const currentUser = ref<RegisteredUser | null>(loadStoredUser())
 const activeMode = ref<AppMode>('entry')
+const hasServerAccount = ref<boolean>(false)
+const isAuthStatusLoaded = ref<boolean>(false)
 const isUserManagementOpen = ref(false)
 
-function normalizeName(name: string): string {
-  return name.trim().toLowerCase()
-}
-
-function loadUsers(): RegisteredUser[] {
+function loadStoredToken(): string {
   try {
-    const raw = localStorage.getItem(USERS_STORAGE_KEY)
-    if (raw) {
-      const parsed = JSON.parse(raw)
-      if (Array.isArray(parsed)) {
-        return parsed.map((u, idx) => ({
-          ...u,
-          role: u.role === 'master' || idx === 0 ? 'master' : 'user',
-        }))
-      }
-    }
-
-    const legacyRaw = localStorage.getItem('financontrol_registered_user_v1')
-    if (legacyRaw) {
-      const legacy = JSON.parse(legacyRaw)
-      if (legacy && legacy.name && legacy.password) {
-        const migrated: RegisteredUser = {
-          id: 'user-primary',
-          name: String(legacy.name).trim(),
-          normalizedName: normalizeName(String(legacy.name)),
-          password: String(legacy.password),
-          role: 'master',
-          createdAt: legacy.createdAt || new Date().toISOString(),
-        }
-        localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify([migrated]))
-        return [migrated]
-      }
-    }
-    return []
+    return sessionStorage.getItem(AUTH_TOKEN_KEY) || ''
   } catch {
-    return []
+    return ''
   }
 }
 
-function saveUsers(list: RegisteredUser[]) {
+function loadStoredUser(): RegisteredUser | null {
   try {
-    localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(list))
-  } catch {
-    // ignore storage errors
-  }
-}
-
-function loadCurrentUserId(): string | null {
-  try {
-    const id = localStorage.getItem(CURRENT_USER_ID_KEY)
-    if (id && users.value.some((u) => u.id === id)) {
-      return id
-    }
-    return users.value[0]?.id ?? null
+    const raw = sessionStorage.getItem(AUTH_USER_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    if (parsed && parsed.id && parsed.name) return parsed
+    return null
   } catch {
     return null
   }
 }
 
-function persistMode(mode: AppMode) {
-  activeMode.value = mode
-}
-
-function setCurrentUser(id: string | null) {
-  currentUserId.value = id
+function saveSession(token: string, user: RegisteredUser | null) {
+  authToken.value = token
+  currentUser.value = user
   try {
-    if (id) {
-      localStorage.setItem(CURRENT_USER_ID_KEY, id)
+    if (token && user) {
+      sessionStorage.setItem(AUTH_TOKEN_KEY, token)
+      sessionStorage.setItem(AUTH_USER_KEY, JSON.stringify(user))
     } else {
-      localStorage.removeItem(CURRENT_USER_ID_KEY)
+      sessionStorage.removeItem(AUTH_TOKEN_KEY)
+      sessionStorage.removeItem(AUTH_USER_KEY)
     }
   } catch {
     // ignore storage errors
   }
 }
 
-function clearUserScopedStorage(userId: string) {
-  if (userId === 'user-primary') return
-  const prefixes = [
-    'financontrol_transactions_cache',
-    'financontrol_budgets_cache',
-    'financontrol_categories_cache',
-    'financontrol_wallet_cache',
-    'financontrol_pending_sync_v1',
-    'financontrol_notes_cache',
-  ]
-  try {
-    prefixes.forEach((p) => localStorage.removeItem(`${p}_${userId}`))
-  } catch {
-    // ignore storage errors
+export function getAuthToken(): string {
+  return authToken.value
+}
+
+export function getAuthHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  const headers: Record<string, string> = { ...extra }
+  if (authToken.value) {
+    headers.Authorization = `Bearer ${authToken.value}`
   }
+  return headers
 }
 
 export function getActiveUserStorageScope(): string {
-  return currentUserId.value || 'default'
+  return currentUser.value?.id || ''
 }
 
-export function isPrimaryRegisteredUser(): boolean {
-  if (!currentUserId.value || users.value.length === 0) return true
-  return users.value[0]?.id === currentUserId.value
+export function handleUnauthorized() {
+  saveSession('', null)
+  users.value = []
+  isUserManagementOpen.value = false
+  activeMode.value = 'entry'
 }
 
 export function useAuth() {
-  const hasAccount = computed(() => users.value.length > 0)
-  const currentUser = computed(
-    () => users.value.find((u) => u.id === currentUserId.value) ?? null
-  )
+  const hasAccount = computed(() => hasServerAccount.value)
+  const currentUserId = computed(() => currentUser.value?.id || null)
   const currentUserName = computed(() => currentUser.value?.name || 'Usuário')
   const isCurrentUserMaster = computed(() => currentUser.value?.role === 'master')
 
-  function registerAndLogin(name: string, password: string): { ok: boolean; error?: string } {
-    const cleanName = name.trim()
-    const norm = normalizeName(cleanName)
+  async function checkAuthStatus(): Promise<boolean> {
+    try {
+      const res = await fetch('/api/auth/status')
+      if (res.ok) {
+        const data = await res.json()
+        hasServerAccount.value = Boolean(data.hasAccount)
+      }
+    } catch {
+      // mantém estado atual se offline
+    } finally {
+      isAuthStatusLoaded.value = true
+    }
+    return hasServerAccount.value
+  }
 
+  async function registerAndLogin(
+    name: string,
+    password: string
+  ): Promise<{ ok: boolean; error?: string }> {
+    const cleanName = name.trim()
     if (!cleanName) {
       return { ok: false, error: 'Informe seu nome.' }
     }
     if (password.length < 4) {
       return { ok: false, error: 'A senha deve ter pelo menos 4 caracteres.' }
     }
-    if (users.value.some((u) => u.normalizedName === norm)) {
+
+    try {
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: cleanName, password }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        return { ok: false, error: data.error || 'Erro ao criar cadastro.' }
+      }
+
+      hasServerAccount.value = true
+      saveSession(data.token, data.user)
+      activeMode.value = 'hub'
+      return { ok: true }
+    } catch {
       return {
         ok: false,
-        error: 'Já existe um cadastro com esse nome. Faça login ou escolha outro nome.',
+        error: 'Não foi possível conectar ao servidor para criar o cadastro.',
       }
     }
-
-    const isFirstUser = users.value.length === 0
-    const newUser: RegisteredUser = {
-      id: isFirstUser ? 'user-primary' : `user-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      name: cleanName,
-      normalizedName: norm,
-      password,
-      role: isFirstUser ? 'master' : 'user',
-      createdAt: new Date().toISOString(),
-    }
-
-    users.value = [...users.value, newUser]
-    saveUsers(users.value)
-    setCurrentUser(newUser.id)
-    persistMode('hub')
-    return { ok: true }
   }
 
-  function login(name: string, password: string): { ok: boolean; error?: string } {
-    if (users.value.length === 0) {
-      return { ok: false, error: 'Nenhum cadastro encontrado. Crie sua conta primeiro.' }
+  async function login(
+    name: string,
+    password: string
+  ): Promise<{ ok: boolean; error?: string }> {
+    const cleanName = name.trim()
+    if (!cleanName || !password) {
+      return { ok: false, error: 'Informe nome e senha.' }
     }
 
-    const norm = normalizeName(name)
-    const found = users.value.find((u) => u.normalizedName === norm)
-    if (!found || found.password !== password) {
-      return { ok: false, error: 'Nome ou senha incorretos.' }
-    }
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: cleanName, password }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        return { ok: false, error: data.error || 'Nome ou senha incorretos.' }
+      }
 
-    setCurrentUser(found.id)
-    persistMode('hub')
-    return { ok: true }
+      hasServerAccount.value = true
+      saveSession(data.token, data.user)
+      activeMode.value = 'hub'
+      return { ok: true }
+    } catch {
+      return {
+        ok: false,
+        error: 'Não foi possível conectar ao servidor para fazer login.',
+      }
+    }
   }
 
-  function updateUser(
+  async function fetchUsers(): Promise<void> {
+    if (!authToken.value || !isCurrentUserMaster.value) return
+    try {
+      const res = await fetch('/api/auth/users', {
+        headers: getAuthHeaders(),
+      })
+      if (res.status === 401) {
+        handleUnauthorized()
+        return
+      }
+      if (res.ok) {
+        users.value = await res.json()
+      }
+    } catch {
+      // ignore offline
+    }
+  }
+
+  async function updateUser(
     userId: string,
     newName: string,
     newPassword?: string
-  ): { ok: boolean; error?: string } {
-    if (!isCurrentUserMaster.value) {
+  ): Promise<{ ok: boolean; error?: string }> {
+    if (!isCurrentUserMaster.value || !authToken.value) {
       return { ok: false, error: 'Apenas o usuário Master pode editar cadastros.' }
     }
 
-    const cleanName = newName.trim()
-    const norm = normalizeName(cleanName)
-    if (!cleanName) {
-      return { ok: false, error: 'Informe o nome do usuário.' }
-    }
-
-    if (users.value.some((u) => u.id !== userId && u.normalizedName === norm)) {
-      return { ok: false, error: 'Já existe outro usuário com esse nome.' }
-    }
-
-    if (newPassword && newPassword.length > 0 && newPassword.length < 4) {
-      return { ok: false, error: 'A nova senha deve ter pelo menos 4 caracteres.' }
-    }
-
-    users.value = users.value.map((u) => {
-      if (u.id !== userId) return u
-      return {
-        ...u,
-        name: cleanName,
-        normalizedName: norm,
-        password: newPassword && newPassword.length >= 4 ? newPassword : u.password,
+    try {
+      const res = await fetch(`/api/auth/users/${encodeURIComponent(userId)}`, {
+        method: 'PUT',
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ name: newName.trim(), password: newPassword }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (res.status === 401) {
+        handleUnauthorized()
+        return { ok: false, error: 'Sessão expirada.' }
       }
-    })
-    saveUsers(users.value)
-    return { ok: true }
+      if (!res.ok) {
+        return { ok: false, error: data.error || 'Erro ao atualizar usuário.' }
+      }
+
+      if (data.user) {
+        users.value = users.value.map((u) => (u.id === userId ? data.user : u))
+        if (currentUser.value?.id === userId) {
+          saveSession(authToken.value, data.user)
+        }
+      }
+      return { ok: true }
+    } catch {
+      return { ok: false, error: 'Erro de conexão ao atualizar usuário.' }
+    }
   }
 
-  function deleteUser(userId: string): { ok: boolean; error?: string } {
-    if (!isCurrentUserMaster.value) {
+  async function deleteUser(userId: string): Promise<{ ok: boolean; error?: string }> {
+    if (!isCurrentUserMaster.value || !authToken.value) {
       return { ok: false, error: 'Apenas o usuário Master pode excluir cadastros.' }
     }
 
-    const target = users.value.find((u) => u.id === userId)
-    if (!target) {
-      return { ok: false, error: 'Usuário não encontrado.' }
-    }
-    if (target.role === 'master') {
-      return { ok: false, error: 'O usuário Master não pode ser excluído.' }
-    }
+    try {
+      const res = await fetch(`/api/auth/users/${encodeURIComponent(userId)}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (res.status === 401) {
+        handleUnauthorized()
+        return { ok: false, error: 'Sessão expirada.' }
+      }
+      if (!res.ok) {
+        return { ok: false, error: data.error || 'Erro ao excluir usuário.' }
+      }
 
-    users.value = users.value.filter((u) => u.id !== userId)
-    saveUsers(users.value)
-    clearUserScopedStorage(userId)
-    return { ok: true }
+      users.value = users.value.filter((u) => u.id !== userId)
+      return { ok: true }
+    } catch {
+      return { ok: false, error: 'Erro de conexão ao excluir usuário.' }
+    }
   }
 
   function enterPersonalApp() {
-    persistMode('personal')
+    if (!authToken.value) {
+      activeMode.value = 'entry'
+      return
+    }
+    activeMode.value = 'personal'
   }
 
   function enterJointAccount(fromEntry = false) {
     if (fromEntry) {
-      setCurrentUser(null)
+      saveSession('', null)
     }
-    persistMode('joint')
+    activeMode.value = 'joint'
   }
 
   function exitToHubOrEntry() {
-    if (currentUser.value) {
-      persistMode('hub')
+    if (currentUser.value && authToken.value) {
+      activeMode.value = 'hub'
     } else {
-      persistMode('entry')
+      activeMode.value = 'entry'
     }
   }
 
-  function exitToEntry() {
-    setCurrentUser(null)
-    persistMode('entry')
+  async function exitToEntry() {
+    const token = authToken.value
+    saveSession('', null)
+    users.value = []
+    isUserManagementOpen.value = false
+    activeMode.value = 'entry'
+
+    if (token) {
+      fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      }).catch(() => {})
+    }
   }
 
   return {
@@ -266,12 +292,15 @@ export function useAuth() {
     currentUserId,
     currentUser,
     activeMode,
+    isAuthStatusLoaded,
     isUserManagementOpen,
     hasAccount,
     currentUserName,
     isCurrentUserMaster,
+    checkAuthStatus,
     registerAndLogin,
     login,
+    fetchUsers,
     updateUser,
     deleteUser,
     enterPersonalApp,

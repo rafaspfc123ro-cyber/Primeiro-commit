@@ -1,13 +1,25 @@
 import crypto from 'node:crypto'
 import db from '../db/connection.js'
+import { seedDefaultCategoriesForUser } from '../db/seed.js'
 
 export const CategoryController = {
-  // Listar todas as categorias com seus emojis, orçamentos padrão e cores
+  // Listar apenas as categorias do usuário autenticado
   async getAll(req, res) {
     try {
-      const rows = await db.query(
-        'SELECT id, label, emoji, default_type AS "defaultType", default_budget AS "defaultBudget", color FROM categories ORDER BY created_at ASC'
+      const userId = req.user.id
+      let rows = await db.query(
+        'SELECT id, label, emoji, default_type AS "defaultType", default_budget AS "defaultBudget", color FROM categories WHERE user_id = $1 ORDER BY created_at ASC',
+        [userId]
       )
+
+      if (rows.length === 0) {
+        await seedDefaultCategoriesForUser(db, userId)
+        rows = await db.query(
+          'SELECT id, label, emoji, default_type AS "defaultType", default_budget AS "defaultBudget", color FROM categories WHERE user_id = $1 ORDER BY created_at ASC',
+          [userId]
+        )
+      }
+
       res.json(rows.map((r) => ({ ...r, defaultBudget: Number(r.defaultBudget) })))
     } catch (error) {
       console.error('Erro ao buscar categorias:', error)
@@ -15,9 +27,10 @@ export const CategoryController = {
     }
   },
 
-  // Criar nova meta / categoria dinamicamente
+  // Criar nova meta / categoria para o usuário autenticado
   async create(req, res) {
     try {
+      const userId = req.user.id
       const { label, emoji, defaultType = 'despesa', defaultBudget = 0, color = '#6366f1' } = req.body
       if (!label || !label.trim()) {
         return res.status(400).json({ error: 'O nome da meta/categoria é obrigatório' })
@@ -31,24 +44,24 @@ export const CategoryController = {
       await db.transaction(async (tx) => {
         await tx.execute(
           `
-          INSERT INTO categories (id, label, emoji, default_type, default_budget, color)
-          VALUES ($1, $2, $3, $4, $5, $6)
-          ON CONFLICT(label) DO UPDATE SET
+          INSERT INTO categories (id, user_id, label, emoji, default_type, default_budget, color)
+          VALUES ($1, $2, $3, $4, $5, $6, $7)
+          ON CONFLICT(user_id, label) DO UPDATE SET
             emoji = excluded.emoji,
             default_budget = excluded.default_budget,
             color = excluded.color
         `,
-          [id, trimmedLabel, cleanEmoji, defaultType, numBudget, color]
+          [id, userId, trimmedLabel, cleanEmoji, defaultType, numBudget, color]
         )
 
         if (defaultType === 'despesa') {
           await tx.execute(
             `
-            INSERT INTO category_budgets (category, amount)
-            VALUES ($1, $2)
-            ON CONFLICT(category) DO UPDATE SET amount = excluded.amount
+            INSERT INTO category_budgets (user_id, category, amount)
+            VALUES ($1, $2, $3)
+            ON CONFLICT(user_id, category) DO UPDATE SET amount = excluded.amount
           `,
-            [trimmedLabel, numBudget]
+            [userId, trimmedLabel, numBudget]
           )
         }
       })
@@ -67,9 +80,10 @@ export const CategoryController = {
     }
   },
 
-  // Editar meta/categoria (renomear, alterar emoji, cor, orçamento)
+  // Editar meta/categoria do usuário autenticado
   async update(req, res) {
     try {
+      const userId = req.user.id
       const oldLabel = decodeURIComponent(req.params.label)
       const { label, emoji, defaultBudget, color } = req.body
 
@@ -83,30 +97,33 @@ export const CategoryController = {
           `
           UPDATE categories
           SET label = $1, emoji = $2, default_budget = $3, color = $4
-          WHERE label = $5
+          WHERE label = $5 AND user_id = $6
         `,
-          [newLabel, newEmoji, newBudget, newColor, oldLabel]
+          [newLabel, newEmoji, newBudget, newColor, oldLabel, userId]
         )
 
         if (resCat.rowCount === 0) {
           return false
         }
 
-        await tx.execute('DELETE FROM category_budgets WHERE category = $1', [oldLabel])
+        await tx.execute('DELETE FROM category_budgets WHERE category = $1 AND user_id = $2', [
+          oldLabel,
+          userId,
+        ])
         await tx.execute(
           `
-          INSERT INTO category_budgets (category, amount)
-          VALUES ($1, $2)
-          ON CONFLICT(category) DO UPDATE SET amount = excluded.amount
+          INSERT INTO category_budgets (user_id, category, amount)
+          VALUES ($1, $2, $3)
+          ON CONFLICT(user_id, category) DO UPDATE SET amount = excluded.amount
         `,
-          [newLabel, newBudget]
+          [userId, newLabel, newBudget]
         )
 
         if (newLabel !== oldLabel) {
-          await tx.execute('UPDATE transactions SET category = $1 WHERE category = $2', [
-            newLabel,
-            oldLabel,
-          ])
+          await tx.execute(
+            'UPDATE transactions SET category = $1 WHERE category = $2 AND user_id = $3',
+            [newLabel, oldLabel, userId]
+          )
         }
 
         return true
@@ -128,14 +145,24 @@ export const CategoryController = {
     }
   },
 
-  // Excluir categoria / meta
+  // Excluir categoria/meta do usuário autenticado
   async remove(req, res) {
     try {
+      const userId = req.user.id
       const label = decodeURIComponent(req.params.label)
       await db.transaction(async (tx) => {
-        await tx.execute('DELETE FROM categories WHERE label = $1', [label])
-        await tx.execute('DELETE FROM category_budgets WHERE category = $1', [label])
-        await tx.execute("UPDATE transactions SET category = 'Outros' WHERE category = $1", [label])
+        await tx.execute('DELETE FROM categories WHERE label = $1 AND user_id = $2', [
+          label,
+          userId,
+        ])
+        await tx.execute('DELETE FROM category_budgets WHERE category = $1 AND user_id = $2', [
+          label,
+          userId,
+        ])
+        await tx.execute(
+          "UPDATE transactions SET category = 'Outros' WHERE category = $1 AND user_id = $2",
+          [label, userId]
+        )
       })
       res.json({ message: 'Meta/Categoria removida com sucesso' })
     } catch (error) {

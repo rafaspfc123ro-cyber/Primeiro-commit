@@ -2,6 +2,7 @@ import { ref } from 'vue'
 import { useTransactions } from './useTransactions'
 import { useNotes } from './useNotes'
 import { useTheme } from './useTheme'
+import { getAuthToken, getAuthHeaders } from './useAuth'
 
 const STORAGE_SYNC_CODE_KEY = 'financontrol_sync_code'
 
@@ -39,7 +40,7 @@ export function useDeviceSync() {
       const deviceName = /iphone|ipad|android/i.test(navigator.userAgent) ? 'Celular' : 'PC / Navegador'
       const res = await fetch('/api/sync/link', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           syncCode: customCode || syncCode.value || undefined,
           deviceName,
@@ -71,7 +72,9 @@ export function useDeviceSync() {
     syncErrorMsg.value = ''
     syncStatusMsg.value = ''
     try {
-      const res = await fetch(`/api/sync/profile/${encodeURIComponent(clean)}`)
+      const res = await fetch(`/api/sync/profile/${encodeURIComponent(clean)}`, {
+        headers: getAuthHeaders(),
+      })
       if (!res.ok) {
         const err = await res.json().catch(() => ({}))
         throw new Error(err.error || 'Código de vínculo não encontrado neste servidor.')
@@ -80,14 +83,14 @@ export function useDeviceSync() {
       if (data.snapshot) {
         await fetch('/api/sync/import', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ snapshot: data.snapshot, mode: 'merge' }),
         })
       }
       saveLocalSyncCode(clean)
       await fetch('/api/settings', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ syncCode: clean }),
       }).catch(() => {})
       await reloadEverything()
@@ -108,7 +111,9 @@ export function useDeviceSync() {
     try {
       let snapshot: any
       try {
-        const res = await fetch('/api/sync/export')
+        const res = await fetch('/api/sync/export', {
+          headers: getAuthHeaders(),
+        })
         if (!res.ok) throw new Error('offline')
         snapshot = await res.json()
       } catch {
@@ -164,7 +169,7 @@ export function useDeviceSync() {
 
       const res = await fetch('/api/sync/import', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ snapshot: parsed, mode }),
       })
       if (!res.ok) {
@@ -187,7 +192,7 @@ export function useDeviceSync() {
   }
 
   async function initDeviceSync() {
-    if (syncInitDone) return
+    if (syncInitDone || !getAuthToken()) return
     syncInitDone = true
 
     try {
@@ -204,7 +209,9 @@ export function useDeviceSync() {
       }
 
       // Caso contrário, sincroniza código salvo no banco
-      const res = await fetch('/api/settings')
+      const res = await fetch('/api/settings', {
+        headers: getAuthHeaders(),
+      })
       if (res.ok) {
         const settings = await res.json()
         if (settings.syncCode) {

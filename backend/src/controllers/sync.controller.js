@@ -13,27 +13,35 @@ function normalizeCode(raw) {
     .toUpperCase()
 }
 
-async function readFullSnapshot(executor = db) {
+async function readFullSnapshot(executor, userId) {
   const transactions = (
     await executor.query(
-      'SELECT id, description, amount, type, category, date FROM transactions ORDER BY date DESC, created_at DESC'
+      'SELECT id, description, amount, type, category, date FROM transactions WHERE user_id = $1 ORDER BY date DESC, created_at DESC',
+      [userId]
     )
   ).map((t) => ({ ...t, amount: Number(t.amount) }))
 
-  const budgets = (await executor.query('SELECT category, amount FROM category_budgets')).map((b) => ({
+  const budgets = (
+    await executor.query(
+      'SELECT category, amount FROM category_budgets WHERE user_id = $1',
+      [userId]
+    )
+  ).map((b) => ({
     ...b,
     amount: Number(b.amount),
   }))
 
   const categories = (
     await executor.query(
-      'SELECT id, label, emoji, default_type AS "defaultType", default_budget AS "defaultBudget", color FROM categories ORDER BY created_at ASC'
+      'SELECT id, label, emoji, default_type AS "defaultType", default_budget AS "defaultBudget", color FROM categories WHERE user_id = $1 ORDER BY created_at ASC',
+      [userId]
     )
   ).map((c) => ({ ...c, defaultBudget: Number(c.defaultBudget) }))
 
   const wallets = (
     await executor.query(
-      'SELECT id, wallet_name AS "walletName", wallet_type AS "walletType", card_last_digits AS "cardLastDigits", holder_name AS "holderName", balance, is_connected AS "isConnected", linked_at AS "linkedAt" FROM mobile_wallet WHERE is_connected = 1'
+      'SELECT id, wallet_name AS "walletName", wallet_type AS "walletType", card_last_digits AS "cardLastDigits", holder_name AS "holderName", balance, is_connected AS "isConnected", linked_at AS "linkedAt" FROM mobile_wallet WHERE is_connected = 1 AND user_id = $1',
+      [userId]
     )
   ).map((w) => ({
     ...w,
@@ -43,16 +51,20 @@ async function readFullSnapshot(executor = db) {
 
   const notes = (
     await executor.query(
-      'SELECT id, text, is_completed AS "isCompleted", color, created_at AS "createdAt" FROM notes ORDER BY created_timestamp DESC'
+      'SELECT id, text, is_completed AS "isCompleted", color, created_at AS "createdAt" FROM notes WHERE user_id = $1 ORDER BY created_timestamp DESC',
+      [userId]
     )
   ).map((n) => ({ ...n, isCompleted: Boolean(n.isCompleted) }))
 
-  const settingsRows = await executor.query('SELECT key, value FROM app_settings')
+  const settingsRows = await executor.query(
+    'SELECT key, value FROM user_settings WHERE user_id = $1',
+    [userId]
+  )
   const settings = {}
   for (const r of settingsRows) settings[r.key] = r.value
 
   return {
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     syncCode: settings.syncCode || null,
     transactions,
@@ -64,7 +76,7 @@ async function readFullSnapshot(executor = db) {
   }
 }
 
-async function applySnapshotToDb(snapshot, mode = 'merge') {
+async function applySnapshotToDb(snapshot, mode = 'merge', userId) {
   const txList = Array.isArray(snapshot.transactions) ? snapshot.transactions : []
   const budgetList = Array.isArray(snapshot.budgets) ? snapshot.budgets : []
   const catList = Array.isArray(snapshot.categories) ? snapshot.categories : []
@@ -75,26 +87,31 @@ async function applySnapshotToDb(snapshot, mode = 'merge') {
 
   await db.transaction(async (tx) => {
     if (mode === 'replace') {
-      await tx.exec('DELETE FROM transactions')
-      await tx.exec('DELETE FROM notes')
-      await tx.exec('DELETE FROM mobile_wallet')
-      if (budgetList.length > 0) await tx.exec('DELETE FROM category_budgets')
-      if (catList.length > 0) await tx.exec('DELETE FROM categories')
+      await tx.execute('DELETE FROM transactions WHERE user_id = $1', [userId])
+      await tx.execute('DELETE FROM notes WHERE user_id = $1', [userId])
+      await tx.execute('DELETE FROM mobile_wallet WHERE user_id = $1', [userId])
+      if (budgetList.length > 0) {
+        await tx.execute('DELETE FROM category_budgets WHERE user_id = $1', [userId])
+      }
+      if (catList.length > 0) {
+        await tx.execute('DELETE FROM categories WHERE user_id = $1', [userId])
+      }
     }
 
     for (const c of catList) {
       if (c && c.label) {
         await tx.execute(
           `
-          INSERT INTO categories (id, label, emoji, default_type, default_budget, color)
-          VALUES ($1, $2, $3, $4, $5, $6)
-          ON CONFLICT(label) DO UPDATE SET
+          INSERT INTO categories (id, user_id, label, emoji, default_type, default_budget, color)
+          VALUES ($1, $2, $3, $4, $5, $6, $7)
+          ON CONFLICT(user_id, label) DO UPDATE SET
             emoji = excluded.emoji,
             default_budget = excluded.default_budget,
             color = excluded.color
         `,
           [
-            c.id || 'cat_' + crypto.randomUUID().slice(0, 8),
+            `cat_${userId.slice(0, 8)}_${crypto.randomUUID().slice(0, 6)}`,
+            userId,
             String(c.label).trim(),
             c.emoji || '🎯',
             c.defaultType || 'despesa',
@@ -109,11 +126,11 @@ async function applySnapshotToDb(snapshot, mode = 'merge') {
       if (b && b.category) {
         await tx.execute(
           `
-          INSERT INTO category_budgets (category, amount)
-          VALUES ($1, $2)
-          ON CONFLICT(category) DO UPDATE SET amount = excluded.amount
+          INSERT INTO category_budgets (user_id, category, amount)
+          VALUES ($1, $2, $3)
+          ON CONFLICT(user_id, category) DO UPDATE SET amount = excluded.amount
         `,
-          [String(b.category), Number(b.amount) || 0]
+          [userId, String(b.category), Number(b.amount) || 0]
         )
       }
     }
@@ -127,8 +144,8 @@ async function applySnapshotToDb(snapshot, mode = 'merge') {
       ) {
         await tx.execute(
           `
-          INSERT INTO transactions (id, description, amount, type, category, date)
-          VALUES ($1, $2, $3, $4, $5, $6)
+          INSERT INTO transactions (id, user_id, description, amount, type, category, date)
+          VALUES ($1, $2, $3, $4, $5, $6, $7)
           ON CONFLICT(id) DO UPDATE SET
             description = excluded.description,
             amount = excluded.amount,
@@ -137,7 +154,8 @@ async function applySnapshotToDb(snapshot, mode = 'merge') {
             date = excluded.date
         `,
           [
-            t.id || crypto.randomUUID(),
+            crypto.randomUUID(),
+            userId,
             String(t.description).trim(),
             Number(t.amount),
             t.type,
@@ -152,8 +170,8 @@ async function applySnapshotToDb(snapshot, mode = 'merge') {
       if (w && w.walletName) {
         await tx.execute(
           `
-          INSERT INTO mobile_wallet (id, wallet_name, wallet_type, card_last_digits, holder_name, balance, is_connected)
-          VALUES ($1, $2, $3, $4, $5, $6, 1)
+          INSERT INTO mobile_wallet (id, user_id, wallet_name, wallet_type, card_last_digits, holder_name, balance, is_connected)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, 1)
           ON CONFLICT(id) DO UPDATE SET
             wallet_name = excluded.wallet_name,
             wallet_type = excluded.wallet_type,
@@ -163,7 +181,8 @@ async function applySnapshotToDb(snapshot, mode = 'merge') {
             is_connected = 1
         `,
           [
-            w.id || 'wal_' + crypto.randomUUID().slice(0, 8),
+            'wal_' + crypto.randomUUID().slice(0, 8),
+            userId,
             w.walletName,
             w.walletType || 'google_pay',
             w.cardLastDigits || '8842',
@@ -178,15 +197,16 @@ async function applySnapshotToDb(snapshot, mode = 'merge') {
       if (n && n.text) {
         await tx.execute(
           `
-          INSERT INTO notes (id, text, is_completed, color, created_at)
-          VALUES ($1, $2, $3, $4, $5)
+          INSERT INTO notes (id, user_id, text, is_completed, color, created_at)
+          VALUES ($1, $2, $3, $4, $5, $6)
           ON CONFLICT(id) DO UPDATE SET
             text = excluded.text,
             is_completed = excluded.is_completed,
             color = excluded.color
         `,
           [
-            n.id || 'note_' + crypto.randomUUID().slice(0, 8),
+            'note_' + crypto.randomUUID().slice(0, 8),
+            userId,
             String(n.text).trim(),
             n.isCompleted ? 1 : 0,
             n.color || '#6366f1',
@@ -200,11 +220,11 @@ async function applySnapshotToDb(snapshot, mode = 'merge') {
       if (v !== undefined && v !== null) {
         await tx.execute(
           `
-          INSERT INTO app_settings (key, value, updated_at)
-          VALUES ($1, $2, CURRENT_TIMESTAMP)
-          ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP
+          INSERT INTO user_settings (user_id, key, value, updated_at)
+          VALUES ($1, $2, $3, CURRENT_TIMESTAMP)
+          ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP
         `,
-          [String(k), String(v)]
+          [userId, String(k), String(v)]
         )
       }
     }
@@ -212,7 +232,6 @@ async function applySnapshotToDb(snapshot, mode = 'merge') {
 }
 
 export const SyncController = {
-  // Retorna qual motor de banco está ativo (postgresql vs sqlite)
   async getStatus(req, res) {
     try {
       await db.queryOne('SELECT 1 AS ok')
@@ -230,10 +249,9 @@ export const SyncController = {
     }
   },
 
-  // Exporta snapshot completo do banco para backup ou vinculação PC <-> Celular
   async exportAll(req, res) {
     try {
-      const snapshot = await readFullSnapshot()
+      const snapshot = await readFullSnapshot(db, req.user.id)
       res.json(snapshot)
     } catch (error) {
       console.error('Erro ao exportar backup:', error)
@@ -241,17 +259,17 @@ export const SyncController = {
     }
   },
 
-  // Importa / restaura snapshot (merge por padrão para não perder histórico)
   async importAll(req, res) {
     try {
+      const userId = req.user.id
       const { snapshot, mode = 'merge' } = req.body
       const payload = snapshot || req.body
       if (!payload || typeof payload !== 'object') {
         return res.status(400).json({ error: 'Arquivo ou dados de backup inválidos' })
       }
 
-      await applySnapshotToDb(payload, mode === 'replace' ? 'replace' : 'merge')
-      const updated = await readFullSnapshot()
+      await applySnapshotToDb(payload, mode === 'replace' ? 'replace' : 'merge', userId)
+      const updated = await readFullSnapshot(db, userId)
       res.json({ message: 'Histórico sincronizado com sucesso', snapshot: updated })
     } catch (error) {
       console.error('Erro ao importar backup:', error)
@@ -259,39 +277,41 @@ export const SyncController = {
     }
   },
 
-  // Gera ou obtém um Código de Vínculo único e salva o snapshot do perfil no banco
   async linkProfile(req, res) {
     try {
+      const userId = req.user.id
       const requestedCode = normalizeCode(req.body?.syncCode)
       const deviceName = String(req.body?.deviceName || 'Dispositivo Principal').slice(0, 60)
 
       const existingSetting = await db.queryOne(
-        "SELECT value FROM app_settings WHERE key = 'syncCode'"
+        "SELECT value FROM user_settings WHERE user_id = $1 AND key = 'syncCode'",
+        [userId]
       )
       const syncCode = requestedCode || existingSetting?.value || generateSyncCode()
 
       await db.execute(
         `
-        INSERT INTO app_settings (key, value, updated_at)
-        VALUES ('syncCode', $1, CURRENT_TIMESTAMP)
-        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP
+        INSERT INTO user_settings (user_id, key, value, updated_at)
+        VALUES ($1, 'syncCode', $2, CURRENT_TIMESTAMP)
+        ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP
       `,
-        [syncCode]
+        [userId, syncCode]
       )
 
-      const snapshot = await readFullSnapshot()
+      const snapshot = await readFullSnapshot(db, userId)
       snapshot.syncCode = syncCode
 
       await db.execute(
         `
-        INSERT INTO sync_profiles (sync_code, device_name, snapshot_json, updated_at)
-        VALUES ($1, $2, $3, CURRENT_TIMESTAMP)
+        INSERT INTO sync_profiles (sync_code, user_id, device_name, snapshot_json, updated_at)
+        VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP)
         ON CONFLICT(sync_code) DO UPDATE SET
+          user_id = excluded.user_id,
           device_name = excluded.device_name,
           snapshot_json = excluded.snapshot_json,
           updated_at = CURRENT_TIMESTAMP
       `,
-        [syncCode, deviceName, JSON.stringify(snapshot)]
+        [syncCode, userId, deviceName, JSON.stringify(snapshot)]
       )
 
       res.json({ syncCode, snapshot })
@@ -301,27 +321,28 @@ export const SyncController = {
     }
   },
 
-  // Busca dados de um código de vínculo existente ou atualiza perfil com estado atual
   async getProfile(req, res) {
     try {
+      const userId = req.user.id
       const code = normalizeCode(req.params.code)
       if (!code) {
         return res.status(400).json({ error: 'Código de vínculo inválido' })
       }
 
       const profile = await db.queryOne(
-        'SELECT sync_code, snapshot_json, updated_at FROM sync_profiles WHERE sync_code = $1',
-        [code]
+        'SELECT sync_code, snapshot_json, updated_at FROM sync_profiles WHERE sync_code = $1 AND user_id = $2',
+        [code, userId]
       )
       if (!profile) {
-        return res.status(404).json({ error: 'Código de vínculo não encontrado neste servidor' })
+        return res.status(404).json({ error: 'Código de vínculo não encontrado para este usuário' })
       }
 
       const currentSetting = await db.queryOne(
-        "SELECT value FROM app_settings WHERE key = 'syncCode'"
+        "SELECT value FROM user_settings WHERE user_id = $1 AND key = 'syncCode'",
+        [userId]
       )
       if (currentSetting?.value === code) {
-        const live = await readFullSnapshot()
+        const live = await readFullSnapshot(db, userId)
         live.syncCode = code
         return res.json({ syncCode: code, updatedAt: new Date().toISOString(), snapshot: live })
       }

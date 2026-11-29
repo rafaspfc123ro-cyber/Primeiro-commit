@@ -1,4 +1,5 @@
 import { ref, computed } from 'vue'
+import { getAuthToken, getAuthHeaders, handleUnauthorized } from './useAuth'
 
 export type JointEntryKind = 'deposit' | 'withdraw'
 export type JointBucketTarget = 'free' | 'locked'
@@ -64,9 +65,63 @@ export function useJointAccount() {
     () => Math.round((freeBalance.value + lockedBalance.value) * 100) / 100
   )
 
-  function addInvestment(amount: number, description: string, date: string, createdBy?: string) {
+  async function fetchJointEntries() {
+    if (!getAuthToken()) return
+    try {
+      const res = await fetch('/api/joint', {
+        headers: getAuthHeaders(),
+      })
+      if (res.status === 401) {
+        handleUnauthorized()
+        return
+      }
+      if (res.ok) {
+        entries.value = await res.json()
+        saveEntries(entries.value)
+      }
+    } catch {
+      // mantém cache local se offline
+    }
+  }
+
+  async function addInvestment(
+    amount: number,
+    description: string,
+    date: string,
+    createdBy?: string
+  ) {
     const { freeAmount, lockedAmount } = splitJointAmount(amount)
     if (freeAmount + lockedAmount <= 0) return
+
+    const cleanDesc = description.trim() || 'Aporte Conta Conjunta'
+    const cleanDate = date || new Date().toISOString().slice(0, 10)
+
+    if (getAuthToken()) {
+      try {
+        const res = await fetch('/api/joint', {
+          method: 'POST',
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({
+            kind: 'deposit',
+            amount: Math.round(amount * 100) / 100,
+            description: cleanDesc,
+            date: cleanDate,
+          }),
+        })
+        if (res.status === 401) {
+          handleUnauthorized()
+          return
+        }
+        if (res.ok) {
+          const created: JointInvestmentEntry = await res.json()
+          entries.value = [created, ...entries.value]
+          saveEntries(entries.value)
+          return
+        }
+      } catch {
+        // fallback local se offline
+      }
+    }
 
     const entry: JointInvestmentEntry = {
       id: `joint-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -74,8 +129,8 @@ export function useJointAccount() {
       amount: Math.round(amount * 100) / 100,
       freeAmount,
       lockedAmount,
-      description: description.trim() || 'Aporte Conta Conjunta',
-      date: date || new Date().toISOString().slice(0, 10),
+      description: cleanDesc,
+      date: cleanDate,
       createdBy: createdBy?.trim() || 'Usuário',
       createdAt: new Date().toISOString(),
     }
@@ -84,13 +139,13 @@ export function useJointAccount() {
     saveEntries(entries.value)
   }
 
-  function withdrawFromJoint(
+  async function withdrawFromJoint(
     amount: number,
     target: JointBucketTarget,
     description: string,
     date: string,
     createdBy?: string
-  ): { ok: boolean; error?: string } {
+  ): Promise<{ ok: boolean; error?: string }> {
     const cleanAmount = Number.isFinite(amount) && amount > 0 ? Math.round(amount * 100) / 100 : 0
     if (cleanAmount <= 0) {
       return { ok: false, error: 'Informe um valor maior que zero.' }
@@ -102,6 +157,40 @@ export function useJointAccount() {
       return { ok: false, error: `Valor excede o disponível no ${label}.` }
     }
 
+    const cleanDesc =
+      description.trim() ||
+      (target === 'free' ? 'Saída do Saldo Livre' : 'Saída do Saldo Não Mexer')
+    const cleanDate = date || new Date().toISOString().slice(0, 10)
+
+    if (getAuthToken()) {
+      try {
+        const res = await fetch('/api/joint', {
+          method: 'POST',
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({
+            kind: 'withdraw',
+            withdrawTarget: target,
+            amount: cleanAmount,
+            description: cleanDesc,
+            date: cleanDate,
+          }),
+        })
+        if (res.status === 401) {
+          handleUnauthorized()
+          return { ok: false, error: 'Sessão expirada.' }
+        }
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok) {
+          return { ok: false, error: data.error || 'Erro ao registrar saída.' }
+        }
+        entries.value = [data, ...entries.value]
+        saveEntries(entries.value)
+        return { ok: true }
+      } catch {
+        // fallback local se offline
+      }
+    }
+
     const entry: JointInvestmentEntry = {
       id: `joint-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       kind: 'withdraw',
@@ -109,10 +198,8 @@ export function useJointAccount() {
       amount: cleanAmount,
       freeAmount: target === 'free' ? -cleanAmount : 0,
       lockedAmount: target === 'locked' ? -cleanAmount : 0,
-      description:
-        description.trim() ||
-        (target === 'free' ? 'Saída do Saldo Livre' : 'Saída do Saldo Não Mexer'),
-      date: date || new Date().toISOString().slice(0, 10),
+      description: cleanDesc,
+      date: cleanDate,
       createdBy: createdBy?.trim() || 'Usuário',
       createdAt: new Date().toISOString(),
     }
@@ -122,7 +209,25 @@ export function useJointAccount() {
     return { ok: true }
   }
 
-  function removeInvestment(id: string) {
+  async function removeInvestment(id: string) {
+    if (getAuthToken()) {
+      try {
+        const res = await fetch(`/api/joint/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+          headers: getAuthHeaders(),
+        })
+        if (res.status === 401) {
+          handleUnauthorized()
+          return
+        }
+        if (!res.ok && res.status !== 404) {
+          return
+        }
+      } catch {
+        // fallback local se offline
+      }
+    }
+
     entries.value = entries.value.filter((item) => item.id !== id)
     saveEntries(entries.value)
   }
@@ -141,6 +246,7 @@ export function useJointAccount() {
     lockedBalance,
     totalGeneral,
     isJointModalOpen,
+    fetchJointEntries,
     addInvestment,
     withdrawFromJoint,
     removeInvestment,

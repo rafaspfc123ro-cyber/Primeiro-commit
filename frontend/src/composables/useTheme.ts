@@ -1,4 +1,5 @@
 import { ref, computed } from 'vue'
+import { getAuthToken, getAuthHeaders } from './useAuth'
 
 export type ThemeMode = 'dark' | 'amoled' | 'light'
 export type BalanceScaleId = 'critical' | 'warning' | 'moderate' | 'good' | 'excellent'
@@ -268,8 +269,11 @@ function applyThemeVariables() {
 }
 
 async function syncThemeFromApi() {
+  if (!getAuthToken()) return
   try {
-    const res = await fetch('/api/settings')
+    const res = await fetch('/api/settings', {
+      headers: getAuthHeaders(),
+    })
     if (!res.ok) return
     const data = await res.json()
     if (data.themeMode && ['dark', 'amoled', 'light'].includes(data.themeMode)) {
@@ -283,10 +287,11 @@ async function syncThemeFromApi() {
 }
 
 async function persistThemeToApi(payload: Record<string, string>) {
+  if (!getAuthToken()) return
   try {
     await fetch('/api/settings', {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
     })
   } catch (e) {

@@ -9,7 +9,12 @@ import type {
 } from '../types/transaction'
 import { CATEGORIES, type CategoryInfo } from '../constants/categories'
 import { formatMonthYear, formatShortMonth } from '../utils/formatters'
-import { getActiveUserStorageScope, isPrimaryRegisteredUser } from './useAuth'
+import {
+  getActiveUserStorageScope,
+  getAuthToken,
+  getAuthHeaders,
+  handleUnauthorized,
+} from './useAuth'
 
 const API_TRANSACTIONS = '/api/transactions'
 const API_BUDGETS = '/api/budgets'
@@ -79,9 +84,7 @@ function closeTransactionModal() {
 
 function scopedKey(baseKey: string): string {
   const scope = getActiveUserStorageScope()
-  if (scope === 'user-primary' || scope === 'default') {
-    return baseKey
-  }
+  if (!scope) return ''
   return `${baseKey}_${scope}`
 }
 
@@ -92,8 +95,11 @@ function loadLocalCache() {
   connectedWallets.value = []
   pendingSyncQueue.value = []
 
+  const txKey = scopedKey(STORAGE_TRANSACTIONS_KEY)
+  if (!txKey) return
+
   try {
-    const cachedTrans = localStorage.getItem(scopedKey(STORAGE_TRANSACTIONS_KEY))
+    const cachedTrans = localStorage.getItem(txKey)
     if (cachedTrans) {
       transactions.value = JSON.parse(cachedTrans)
     }
@@ -124,8 +130,11 @@ function loadLocalCache() {
 }
 
 function saveLocalCache() {
+  const txKey = scopedKey(STORAGE_TRANSACTIONS_KEY)
+  if (!txKey) return
+
   try {
-    localStorage.setItem(scopedKey(STORAGE_TRANSACTIONS_KEY), JSON.stringify(transactions.value))
+    localStorage.setItem(txKey, JSON.stringify(transactions.value))
     localStorage.setItem(scopedKey(STORAGE_BUDGETS_KEY), JSON.stringify(budgets.value))
     localStorage.setItem(scopedKey(STORAGE_CATEGORIES_KEY), JSON.stringify(dynamicCategories.value))
     localStorage.setItem(scopedKey(STORAGE_WALLET_KEY), JSON.stringify(connectedWallets.value))
@@ -144,7 +153,7 @@ function enqueuePendingOp(op: Omit<PendingSyncOp, 'opId'>) {
 }
 
 async function flushPendingSync() {
-  if (isFlushingQueue || pendingSyncQueue.value.length === 0) return
+  if (!getAuthToken() || isFlushingQueue || pendingSyncQueue.value.length === 0) return
   isFlushingQueue = true
   try {
     const remaining: PendingSyncOp[] = []
@@ -161,22 +170,44 @@ async function flushPendingSync() {
         if (op.kind === 'add-tx' && op.payload) {
           const res = await fetch(API_TRANSACTIONS, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify(op.payload),
           })
+          if (res.status === 401) {
+            handleUnauthorized()
+            return
+          }
           if (!res.ok) throw new Error('API error')
         } else if (op.kind === 'update-tx' && op.targetId && op.payload) {
           const res = await fetch(`${API_TRANSACTIONS}/${op.targetId}`, {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
+            headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify(op.payload),
           })
+          if (res.status === 401) {
+            handleUnauthorized()
+            return
+          }
           if (!res.ok && res.status !== 404) throw new Error('API error')
         } else if (op.kind === 'delete-tx' && op.targetId) {
-          const res = await fetch(`${API_TRANSACTIONS}/${op.targetId}`, { method: 'DELETE' })
+          const res = await fetch(`${API_TRANSACTIONS}/${op.targetId}`, {
+            method: 'DELETE',
+            headers: getAuthHeaders(),
+          })
+          if (res.status === 401) {
+            handleUnauthorized()
+            return
+          }
           if (!res.ok && res.status !== 404) throw new Error('API error')
         } else if (op.kind === 'clear-tx') {
-          const res = await fetch(API_TRANSACTIONS, { method: 'DELETE' })
+          const res = await fetch(API_TRANSACTIONS, {
+            method: 'DELETE',
+            headers: getAuthHeaders(),
+          })
+          if (res.status === 401) {
+            handleUnauthorized()
+            return
+          }
           if (!res.ok) throw new Error('API error')
         }
         isBackendOnline.value = true
@@ -195,10 +226,17 @@ async function flushPendingSync() {
 }
 
 async function fetchTransactions() {
-  if (!isPrimaryRegisteredUser()) return
+  if (!getAuthToken()) return
   try {
     await flushPendingSync()
-    const res = await fetch(API_TRANSACTIONS)
+    if (!getAuthToken()) return
+    const res = await fetch(API_TRANSACTIONS, {
+      headers: getAuthHeaders(),
+    })
+    if (res.status === 401) {
+      handleUnauthorized()
+      return
+    }
     if (!res.ok) throw new Error(`Erro na requisição: ${res.statusText}`)
     const data: Transaction[] = await res.json()
     isBackendOnline.value = true
@@ -217,9 +255,15 @@ async function fetchTransactions() {
 }
 
 async function fetchCategories() {
-  if (!isPrimaryRegisteredUser()) return
+  if (!getAuthToken()) return
   try {
-    const res = await fetch(API_CATEGORIES)
+    const res = await fetch(API_CATEGORIES, {
+      headers: getAuthHeaders(),
+    })
+    if (res.status === 401) {
+      handleUnauthorized()
+      return
+    }
     if (!res.ok) throw new Error(`Erro: ${res.statusText}`)
     const data: CategoryInfo[] = await res.json()
     if (Array.isArray(data) && data.length > 0) {
@@ -232,9 +276,15 @@ async function fetchCategories() {
 }
 
 async function fetchWallets() {
-  if (!isPrimaryRegisteredUser()) return
+  if (!getAuthToken()) return
   try {
-    const res = await fetch(API_WALLET)
+    const res = await fetch(API_WALLET, {
+      headers: getAuthHeaders(),
+    })
+    if (res.status === 401) {
+      handleUnauthorized()
+      return
+    }
     if (!res.ok) throw new Error(`Erro: ${res.statusText}`)
     const data: MobileWallet[] = await res.json()
     if (Array.isArray(data)) {
@@ -247,9 +297,15 @@ async function fetchWallets() {
 }
 
 async function fetchBudgets() {
-  if (!isPrimaryRegisteredUser()) return
+  if (!getAuthToken()) return
   try {
-    const res = await fetch(API_BUDGETS)
+    const res = await fetch(API_BUDGETS, {
+      headers: getAuthHeaders(),
+    })
+    if (res.status === 401) {
+      handleUnauthorized()
+      return
+    }
     if (!res.ok) throw new Error(`Erro ao buscar orçamentos: ${res.statusText}`)
     const data: CategoryBudget[] = await res.json()
     const map: Record<string, number> = {}
@@ -274,7 +330,7 @@ async function fetchBudgets() {
 let autoSyncTimer: ReturnType<typeof setInterval> | null = null
 
 async function refreshAllData() {
-  if (!isPrimaryRegisteredUser()) {
+  if (!getAuthToken()) {
     loadLocalCache()
     isLoading.value = false
     error.value = null
@@ -292,7 +348,7 @@ function reloadForActiveUser() {
   isLoading.value = false
   error.value = null
   loadLocalCache()
-  if (isPrimaryRegisteredUser()) {
+  if (getAuthToken()) {
     refreshAllData()
   }
 }
@@ -609,9 +665,14 @@ export function useTransactions() {
     try {
       const res = await fetch(API_TRANSACTIONS, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(data),
       })
+
+      if (res.status === 401) {
+        handleUnauthorized()
+        throw new Error('Sessão expirada. Faça login novamente.')
+      }
 
       if (!res.ok) {
         const errJson = await res.json().catch(() => ({}))
@@ -650,9 +711,14 @@ export function useTransactions() {
     try {
       const res = await fetch(`${API_TRANSACTIONS}/${id}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(data),
       })
+
+      if (res.status === 401) {
+        handleUnauthorized()
+        throw new Error('Sessão expirada. Faça login novamente.')
+      }
 
       if (!res.ok) {
         const errJson = await res.json().catch(() => ({}))
@@ -694,7 +760,12 @@ export function useTransactions() {
     try {
       const res = await fetch(`${API_TRANSACTIONS}/${id}`, {
         method: 'DELETE',
+        headers: getAuthHeaders(),
       })
+      if (res.status === 401) {
+        handleUnauthorized()
+        return
+      }
       if (!res.ok && res.status !== 404) throw new Error('Falha ao excluir no servidor')
       isBackendOnline.value = true
     } catch (err: any) {
@@ -714,7 +785,12 @@ export function useTransactions() {
     try {
       const res = await fetch(API_TRANSACTIONS, {
         method: 'DELETE',
+        headers: getAuthHeaders(),
       })
+      if (res.status === 401) {
+        handleUnauthorized()
+        return
+      }
       if (!res.ok) throw new Error('Falha ao limpar no servidor')
       pendingSyncQueue.value = []
       isBackendOnline.value = true
@@ -740,7 +816,7 @@ export function useTransactions() {
     try {
       await fetch(`${API_BUDGETS}/${encodeURIComponent(category)}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ amount }),
       })
     } catch (err: any) {
@@ -759,7 +835,7 @@ export function useTransactions() {
     try {
       await fetch(API_BUDGETS, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ budgets: newBudgets }),
       })
     } catch (err: any) {
@@ -810,7 +886,7 @@ export function useTransactions() {
     try {
       await fetch(API_CATEGORIES, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(newCat),
       })
     } catch (err: any) {
@@ -872,7 +948,7 @@ export function useTransactions() {
     try {
       await fetch(`${API_CATEGORIES}/${encodeURIComponent(oldLabel)}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           label: cleanLabel,
           emoji: cleanEmoji,
@@ -911,6 +987,7 @@ export function useTransactions() {
     try {
       await fetch(`${API_CATEGORIES}/${encodeURIComponent(label)}`, {
         method: 'DELETE',
+        headers: getAuthHeaders(),
       })
     } catch (err: any) {
       console.warn('Backend indisponível ao excluir meta, excluído localmente:', err)
@@ -936,7 +1013,7 @@ export function useTransactions() {
     try {
       const res = await fetch(API_WALLET, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(newWallet),
       })
       if (res.ok) {
@@ -962,6 +1039,7 @@ export function useTransactions() {
     try {
       await fetch(`${API_WALLET}/${id}`, {
         method: 'DELETE',
+        headers: getAuthHeaders(),
       })
     } catch (err: any) {
       console.warn('Backend indisponível ao desvincular carteira:', err)

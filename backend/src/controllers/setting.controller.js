@@ -3,7 +3,11 @@ import db from '../db/connection.js'
 export const SettingController = {
   async getAll(req, res) {
     try {
-      const rows = await db.query('SELECT key, value FROM app_settings')
+      const userId = req.user.id
+      const rows = await db.query(
+        'SELECT key, value FROM user_settings WHERE user_id = $1',
+        [userId]
+      )
       const settings = {}
       for (const r of rows) {
         settings[r.key] = r.value
@@ -17,6 +21,7 @@ export const SettingController = {
 
   async update(req, res) {
     try {
+      const userId = req.user.id
       const entries = req.body
       if (!entries || typeof entries !== 'object') {
         return res.status(400).json({ error: 'Dados inválidos' })
@@ -27,17 +32,17 @@ export const SettingController = {
           if (v !== undefined && v !== null) {
             await tx.execute(
               `
-              INSERT INTO app_settings (key, value, updated_at)
-              VALUES ($1, $2, CURRENT_TIMESTAMP)
-              ON CONFLICT(key) DO UPDATE SET
+              INSERT INTO user_settings (user_id, key, value, updated_at)
+              VALUES ($1, $2, $3, CURRENT_TIMESTAMP)
+              ON CONFLICT(user_id, key) DO UPDATE SET
                 value = excluded.value,
                 updated_at = CURRENT_TIMESTAMP
             `,
-              [String(k), String(v)]
+              [userId, String(k), String(v)]
             )
           }
         }
-        return tx.query('SELECT key, value FROM app_settings')
+        return tx.query('SELECT key, value FROM user_settings WHERE user_id = $1', [userId])
       })
 
       const settings = {}

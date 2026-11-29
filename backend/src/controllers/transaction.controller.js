@@ -2,11 +2,13 @@ import crypto from 'node:crypto'
 import db from '../db/connection.js'
 
 export const TransactionController = {
-  // Listar todas as transações ordenadas por data
+  // Listar apenas transações do usuário autenticado
   async getAll(req, res) {
     try {
+      const userId = req.user.id
       const rows = await db.query(
-        'SELECT id, description, amount, type, category, date FROM transactions ORDER BY date DESC, created_at DESC'
+        'SELECT id, description, amount, type, category, date FROM transactions WHERE user_id = $1 ORDER BY date DESC, created_at DESC',
+        [userId]
       )
       res.json(rows.map((r) => ({ ...r, amount: Number(r.amount) })))
     } catch (error) {
@@ -15,9 +17,10 @@ export const TransactionController = {
     }
   },
 
-  // Criar nova transação com validação
+  // Criar nova transação vinculada ao usuário autenticado
   async create(req, res) {
     try {
+      const userId = req.user.id
       const { description, amount, type, category, date } = req.body
 
       if (!description || amount === undefined || !type || !category || !date) {
@@ -37,10 +40,10 @@ export const TransactionController = {
       const cleanDescription = description.trim()
       await db.execute(
         `
-        INSERT INTO transactions (id, description, amount, type, category, date)
-        VALUES ($1, $2, $3, $4, $5, $6)
+        INSERT INTO transactions (id, user_id, description, amount, type, category, date)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
       `,
-        [id, cleanDescription, numericAmount, type, category, date]
+        [id, userId, cleanDescription, numericAmount, type, category, date]
       )
 
       res.status(201).json({
@@ -57,9 +60,10 @@ export const TransactionController = {
     }
   },
 
-  // Atualizar transação existente
+  // Atualizar transação existente do usuário autenticado
   async update(req, res) {
     try {
+      const userId = req.user.id
       const { id } = req.params
       const { description, amount, type, category, date } = req.body
 
@@ -81,9 +85,9 @@ export const TransactionController = {
         `
         UPDATE transactions
         SET description = $1, amount = $2, type = $3, category = $4, date = $5
-        WHERE id = $6
+        WHERE id = $6 AND user_id = $7
       `,
-        [cleanDescription, numericAmount, type, category, date, id]
+        [cleanDescription, numericAmount, type, category, date, id, userId]
       )
 
       if (result.rowCount === 0) {
@@ -104,11 +108,15 @@ export const TransactionController = {
     }
   },
 
-  // Deletar uma transação específica
+  // Deletar uma transação específica do usuário autenticado
   async deleteById(req, res) {
     try {
+      const userId = req.user.id
       const { id } = req.params
-      const result = await db.execute('DELETE FROM transactions WHERE id = $1', [id])
+      const result = await db.execute(
+        'DELETE FROM transactions WHERE id = $1 AND user_id = $2',
+        [id, userId]
+      )
       if (result.rowCount === 0) {
         return res.status(404).json({ error: 'Transação não encontrada' })
       }
@@ -119,10 +127,11 @@ export const TransactionController = {
     }
   },
 
-  // Limpar todas as transações
+  // Limpar todas as transações do usuário autenticado
   async clearAll(req, res) {
     try {
-      await db.exec('DELETE FROM transactions')
+      const userId = req.user.id
+      await db.execute('DELETE FROM transactions WHERE user_id = $1', [userId])
       res.json({ message: 'Todas as transações foram removidas' })
     } catch (error) {
       console.error('Erro ao limpar transações:', error)
