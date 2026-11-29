@@ -675,11 +675,12 @@ onMounted(() => {
   color: var(--color-danger, #f43f5e);
 }
 
-/* Botão Flutuante (+) no Canto Inferior Direito acima da barra */
+/* Botão Flutuante (+) centralizado acima da barra inferior */
 .floating-fab {
   position: fixed;
   bottom: calc(5.2rem + var(--sab));
-  right: max(1rem, calc(50% - 230px + 1rem));
+  left: 50%;
+  transform: translateX(-50%);
   width: 52px;
   height: 52px;
   border-radius: 50%;
@@ -735,14 +736,14 @@ onMounted(() => {
 }
 
 .floating-fab:hover {
-  transform: translateY(-2px) scale(1.04);
+  transform: translateX(-50%) translateY(-2px) scale(1.04);
   box-shadow:
     0 12px 28px var(--primary-glow, rgba(99, 102, 241, 0.6)),
     0 4px 12px rgba(0, 0, 0, 0.35);
 }
 
 .floating-fab:active {
-  transform: scale(0.9);
+  transform: translateX(-50%) scale(0.9);
 }
 
 /* Modal transitions */
