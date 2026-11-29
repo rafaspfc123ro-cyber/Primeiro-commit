@@ -12,6 +12,7 @@ export interface JointInvestmentEntry {
   lockedAmount: number // +70% na entrada, -valor na saída do Saldo Não Mexer
   description: string
   date: string
+  createdBy?: string
   createdAt: string
 }
 
@@ -63,7 +64,7 @@ export function useJointAccount() {
     () => Math.round((freeBalance.value + lockedBalance.value) * 100) / 100
   )
 
-  function addInvestment(amount: number, description: string, date: string) {
+  function addInvestment(amount: number, description: string, date: string, createdBy?: string) {
     const { freeAmount, lockedAmount } = splitJointAmount(amount)
     if (freeAmount + lockedAmount <= 0) return
 
@@ -75,6 +76,7 @@ export function useJointAccount() {
       lockedAmount,
       description: description.trim() || 'Aporte Conta Conjunta',
       date: date || new Date().toISOString().slice(0, 10),
+      createdBy: createdBy?.trim() || 'Usuário',
       createdAt: new Date().toISOString(),
     }
 
@@ -86,7 +88,8 @@ export function useJointAccount() {
     amount: number,
     target: JointBucketTarget,
     description: string,
-    date: string
+    date: string,
+    createdBy?: string
   ): { ok: boolean; error?: string } {
     const cleanAmount = Number.isFinite(amount) && amount > 0 ? Math.round(amount * 100) / 100 : 0
     if (cleanAmount <= 0) {
@@ -110,6 +113,7 @@ export function useJointAccount() {
         description.trim() ||
         (target === 'free' ? 'Saída do Saldo Livre' : 'Saída do Saldo Não Mexer'),
       date: date || new Date().toISOString().slice(0, 10),
+      createdBy: createdBy?.trim() || 'Usuário',
       createdAt: new Date().toISOString(),
     }
 

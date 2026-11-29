@@ -122,7 +122,7 @@ const totalScale = computed(() => getScaleOption(totalGeneral.value))
           <h3>Movimentações</h3>
         </div>
         <button type="button" class="quick-add-link" @click="openJointModal">
-          {{ isCurrentUserMaster ? '+ Entrada / Saída' : '+ Adicionar' }}
+          + Entrada / Saída
         </button>
       </div>
 
@@ -130,9 +130,7 @@ const totalScale = computed(() => getScaleOption(totalGeneral.value))
         <Wallet :size="28" class="empty-icon" />
         <p>Nenhum valor movimentado ainda.</p>
         <span>
-          Toque no botão <strong>+</strong> no canto para adicionar um investimento (30% / 70%){{
-            isCurrentUserMaster ? ' ou registrar uma saída' : ''
-          }}.
+          Toque no botão <strong>+</strong> no canto para adicionar um investimento (30% / 70%) ou registrar uma saída.
         </span>
       </div>
 
@@ -145,7 +143,9 @@ const totalScale = computed(() => getScaleOption(totalGeneral.value))
             </div>
             <div class="entry-info">
               <span class="entry-desc">{{ item.description }}</span>
-              <span class="entry-date">{{ formatDate(item.date) }}</span>
+              <span class="entry-date">
+                {{ formatDate(item.date) }} • Por: <strong>{{ item.createdBy || 'Usuário' }}</strong>
+              </span>
               <div v-if="item.kind === 'withdraw'" class="entry-split-pills">
                 <span class="pill-withdraw">
                   Saída • {{ item.withdrawTarget === 'locked' ? 'Saldo Não Mexer' : 'Saldo Livre' }}
