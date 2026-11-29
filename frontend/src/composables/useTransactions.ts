@@ -117,14 +117,9 @@ function loadLocalCache() {
     // Ignore localStorage issues
   }
 
-  if (Object.keys(budgets.value).length === 0 && isPrimaryRegisteredUser()) {
-    const map: Record<string, number> = {}
-    dynamicCategories.value
-      .filter((c) => c.defaultType === 'despesa')
-      .forEach((c) => {
-        map[c.label] = c.defaultBudget
-      })
-    budgets.value = map
+  // Orçado inicia zerado até o usuário definir suas metas
+  if (Object.keys(budgets.value).length === 0) {
+    budgets.value = {}
   }
 }
 
@@ -262,7 +257,7 @@ async function fetchBudgets() {
     dynamicCategories.value
       .filter((c) => c.defaultType === 'despesa')
       .forEach((c) => {
-        map[c.label] = c.defaultBudget
+        map[c.label] = 0
       })
 
     data.forEach((b) => {
@@ -271,16 +266,7 @@ async function fetchBudgets() {
     budgets.value = map
     saveLocalCache()
   } catch (err: any) {
-    console.warn('Backend indisponível ao buscar orçamentos, usando padrões/cache:', err.message)
-    if (Object.keys(budgets.value).length === 0) {
-      const map: Record<string, number> = {}
-      dynamicCategories.value
-        .filter((c) => c.defaultType === 'despesa')
-        .forEach((c) => {
-          map[c.label] = c.defaultBudget
-        })
-      budgets.value = map
-    }
+    console.warn('Backend indisponível ao buscar orçamentos, mantendo zerado/cache:', err.message)
   }
 }
 
@@ -402,7 +388,7 @@ export function useTransactions() {
   // Total geral orçado (soma das metas das categorias de despesas ativas)
   const totalBudget = computed(() => {
     return expenseCategories.value.reduce((acc, cat) => {
-      const val = budgets.value[cat.label] ?? cat.defaultBudget ?? 0
+      const val = budgets.value[cat.label] ?? 0
       return acc + (Number(val) || 0)
     }, 0)
   })
@@ -443,7 +429,7 @@ export function useTransactions() {
   // Resumo detalhado por categoria (Orçado vs Gasto com abatimento e formatação condicional)
   const categoryBudgetsSummary = computed<CategoryBudgetSummary[]>(() => {
     return expenseCategories.value.map((catInfo) => {
-      const budget = budgets.value[catInfo.label] ?? catInfo.defaultBudget
+      const budget = budgets.value[catInfo.label] ?? 0
       const spent = expensesByCategory.value[catInfo.label] ?? 0
       const remaining = budget - spent
       const percentage = budget > 0 ? (spent / budget) * 100 : 0

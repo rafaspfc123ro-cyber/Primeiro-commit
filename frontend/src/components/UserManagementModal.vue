@@ -7,7 +7,7 @@ const emit = defineEmits<{
   (e: 'close'): void
 }>()
 
-const { users, updateUser, deleteUser } = useAuth()
+const { users, currentUserId, updateUser, deleteUser } = useAuth()
 
 const editingId = ref<string | null>(null)
 const editName = ref('')
@@ -66,8 +66,8 @@ function handleDelete(userId: string) {
             <ShieldCheck :size="18" />
           </div>
           <div>
-            <h3>Gerenciar Usuários</h3>
-            <p>Acesso exclusivo do usuário Master</p>
+            <h3>Usuários Ativos</h3>
+            <p>{{ users.length }} {{ users.length === 1 ? 'usuário cadastrado' : 'usuários cadastrados' }} • Controle Master</p>
           </div>
         </div>
         <button type="button" class="close-btn" @click="emit('close')" title="Fechar">
@@ -112,6 +112,7 @@ function handleDelete(userId: string) {
               <div class="user-name-row">
                 <span class="user-name">{{ user.name }}</span>
                 <span v-if="user.role === 'master'" class="master-badge">Master</span>
+                <span v-if="user.id === currentUserId" class="active-badge">Ativo</span>
               </div>
               <span class="user-meta">
                 {{ user.role === 'master' ? 'Administrador principal' : 'Usuário cadastrado' }}
@@ -280,6 +281,16 @@ function handleDelete(userId: string) {
   background: var(--primary-subtle);
   border: 1px solid var(--primary-border);
   color: var(--color-primary-light);
+  text-transform: uppercase;
+}
+
+.active-badge {
+  font-size: 0.62rem;
+  font-weight: 800;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  background: var(--color-success-bg, rgba(16, 185, 129, 0.15));
+  color: var(--color-success, #10b981);
   text-transform: uppercase;
 }
 

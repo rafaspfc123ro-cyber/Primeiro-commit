@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, watch } from 'vue'
+import { onMounted, watch } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 import {
   Wallet,
@@ -56,9 +56,15 @@ function toggleNightMode() {
   setMode(currentMode.value === 'dark' ? 'light' : 'dark')
 }
 const { isNotesModalOpen, uncompletedCount, reloadNotesForActiveUser } = useNotes()
-const { activeMode, currentUserId, currentUserName, isCurrentUserMaster, exitToHubOrEntry } = useAuth()
+const {
+  activeMode,
+  currentUserId,
+  currentUserName,
+  isCurrentUserMaster,
+  isUserManagementOpen,
+  exitToHubOrEntry,
+} = useAuth()
 const { isJointModalOpen, openJointModal, closeJointModal } = useJointAccount()
-const isUserManagementOpen = ref(false)
 
 watch(currentUserId, () => {
   reloadForActiveUser()
@@ -128,6 +134,18 @@ onMounted(() => {
             </div>
 
             <div class="top-actions">
+              <!-- Botão Usuários Ativos (Apenas Usuário Master) -->
+              <button
+                v-if="isCurrentUserMaster"
+                type="button"
+                class="top-action-btn"
+                :class="{ active: isUserManagementOpen }"
+                title="Usuários Ativos (Master)"
+                @click="isUserManagementOpen = true"
+              >
+                <ShieldCheck :size="17" :stroke-width="2.2" />
+              </button>
+
               <!-- Botão Modo Noturno -->
               <button
                 type="button"
@@ -224,19 +242,6 @@ onMounted(() => {
               <span class="tab-label">Conjunta</span>
             </button>
           </template>
-
-          <!-- Botão Gerenciar Usuários (Apenas Usuário Master) -->
-          <button
-            v-if="activeMode === 'personal' && isCurrentUserMaster"
-            type="button"
-            class="dock-tab"
-            :class="{ active: isUserManagementOpen }"
-            title="Gerenciar Usuários (Master)"
-            @click="isUserManagementOpen = true"
-          >
-            <ShieldCheck :size="20" :stroke-width="isUserManagementOpen ? 2.5 : 2" class="tab-icon" />
-            <span class="tab-label">Master</span>
-          </button>
 
           <!-- Botão Voltar ao Menu -->
           <button

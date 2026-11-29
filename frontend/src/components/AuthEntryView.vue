@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Wallet, LogIn, Users, UserPlus, Eye, EyeOff, LogOut } from 'lucide-vue-next'
+import { Wallet, LogIn, Users, UserPlus, Eye, EyeOff, LogOut, ShieldCheck } from 'lucide-vue-next'
 import { useAuth } from '../composables/useAuth'
 
 type AuthStep = 'login' | 'register'
@@ -8,8 +8,10 @@ type AuthStep = 'login' | 'register'
 const {
   activeMode,
   hasAccount,
+  users,
   currentUserName,
   isCurrentUserMaster,
+  isUserManagementOpen,
   registerAndLogin,
   login,
   enterPersonalApp,
@@ -107,6 +109,23 @@ function handleLoginSubmit() {
           <span class="choice-title">Conta Conjunta</span>
           <span class="choice-desc">
             Conta compartilhada • Divisão 30% / 70%
+          </span>
+        </div>
+      </button>
+
+      <button
+        v-if="isCurrentUserMaster"
+        type="button"
+        class="choice-btn secondary-choice"
+        @click="isUserManagementOpen = true"
+      >
+        <div class="choice-icon-wrap secondary">
+          <ShieldCheck :size="22" :stroke-width="2.3" />
+        </div>
+        <div class="choice-text">
+          <span class="choice-title">Usuários Cadastrados</span>
+          <span class="choice-desc">
+            {{ users.length }} {{ users.length === 1 ? 'usuário cadastrado' : 'usuários cadastrados' }} • Editar ou excluir
           </span>
         </div>
       </button>

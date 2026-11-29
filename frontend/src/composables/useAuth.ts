@@ -20,6 +20,7 @@ const SESSION_MODE_KEY = 'financontrol_active_mode_v1'
 const users = ref<RegisteredUser[]>(loadUsers())
 const currentUserId = ref<string | null>(loadCurrentUserId())
 const activeMode = ref<AppMode>('entry')
+const isUserManagementOpen = ref(false)
 
 function normalizeName(name: string): string {
   return name.trim().toLowerCase()
@@ -265,6 +266,7 @@ export function useAuth() {
     currentUserId,
     currentUser,
     activeMode,
+    isUserManagementOpen,
     hasAccount,
     currentUserName,
     isCurrentUserMaster,
