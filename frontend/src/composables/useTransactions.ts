@@ -117,7 +117,7 @@ function loadLocalCache() {
     // Ignore localStorage issues
   }
 
-  if (Object.keys(budgets.value).length === 0) {
+  if (Object.keys(budgets.value).length === 0 && isPrimaryRegisteredUser()) {
     const map: Record<string, number> = {}
     dynamicCategories.value
       .filter((c) => c.defaultType === 'despesa')
@@ -290,6 +290,8 @@ let autoSyncTimer: ReturnType<typeof setInterval> | null = null
 async function refreshAllData() {
   if (!isPrimaryRegisteredUser()) {
     loadLocalCache()
+    isLoading.value = false
+    error.value = null
     return
   }
   await Promise.all([
@@ -301,6 +303,8 @@ async function refreshAllData() {
 }
 
 function reloadForActiveUser() {
+  isLoading.value = false
+  error.value = null
   loadLocalCache()
   if (isPrimaryRegisteredUser()) {
     refreshAllData()

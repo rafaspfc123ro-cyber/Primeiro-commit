@@ -9,9 +9,7 @@ import {
   Plus,
   Info,
   Target,
-  Smartphone,
   StickyNote,
-  Link2,
   LogOut,
   Users,
   ShieldCheck,
@@ -22,9 +20,7 @@ import TransactionModal from './components/TransactionModal.vue'
 import MobileAccessModal from './components/MobileAccessModal.vue'
 import BudgetModal from './components/BudgetModal.vue'
 import MovementsModal from './components/MovementsModal.vue'
-import WalletModal from './components/WalletModal.vue'
 import NotesModal from './components/NotesModal.vue'
-import SyncDevicesModal from './components/SyncDevicesModal.vue'
 import AuthEntryView from './components/AuthEntryView.vue'
 import JointAccountView from './components/JointAccountView.vue'
 import JointInvestmentModal from './components/JointInvestmentModal.vue'
@@ -32,7 +28,6 @@ import UserManagementModal from './components/UserManagementModal.vue'
 import { useTransactions } from './composables/useTransactions'
 import { useTheme } from './composables/useTheme'
 import { useNotes } from './composables/useNotes'
-import { useDeviceSync } from './composables/useDeviceSync'
 import { useAuth } from './composables/useAuth'
 import { useJointAccount } from './composables/useJointAccount'
 
@@ -49,8 +44,6 @@ const {
   isQrModalOpen,
   isBudgetModalOpen,
   isMovementsModalOpen,
-  isWalletModalOpen,
-  connectedWallets,
   openNewTransaction,
   closeTransactionModal,
   removeTransaction,
@@ -63,7 +56,6 @@ function toggleNightMode() {
   setMode(currentMode.value === 'dark' ? 'light' : 'dark')
 }
 const { isNotesModalOpen, uncompletedCount, reloadNotesForActiveUser } = useNotes()
-const { isSyncModalOpen, syncCode, initDeviceSync } = useDeviceSync()
 const { activeMode, currentUserId, currentUserName, isCurrentUserMaster, exitToHubOrEntry } = useAuth()
 const { isJointModalOpen, openJointModal, closeJointModal } = useJointAccount()
 const isUserManagementOpen = ref(false)
@@ -71,6 +63,13 @@ const isUserManagementOpen = ref(false)
 watch(currentUserId, () => {
   reloadForActiveUser()
   reloadNotesForActiveUser()
+})
+
+watch(activeMode, (mode) => {
+  if (mode === 'personal') {
+    reloadForActiveUser()
+    reloadNotesForActiveUser()
+  }
 })
 
 watch(
@@ -84,7 +83,6 @@ watch(
 onMounted(() => {
   initTheme()
   syncAccentByBalance(balance.value)
-  initDeviceSync()
 })
 </script>
 
@@ -99,12 +97,7 @@ onMounted(() => {
         <!-- Barra Superior Responsiva (Fixa no Topo) -->
         <header class="app-topbar">
           <div class="app-topbar-inner">
-            <div
-              class="user-profile"
-              :class="{ clickable: activeMode === 'personal' }"
-              :title="activeMode === 'personal' ? 'Ver Carteira do Celular' : 'Conta Conjunta'"
-              @click="activeMode === 'personal' && (isWalletModalOpen = true)"
-            >
+            <div class="user-profile">
               <div class="avatar-circle">
                 <Users v-if="activeMode === 'joint'" :size="18" :stroke-width="2.2" />
                 <Wallet v-else :size="18" :stroke-width="2.2" />
@@ -116,16 +109,11 @@ onMounted(() => {
                 <div
                   v-if="activeMode === 'personal'"
                   class="sync-status"
-                  @click.stop="isSyncModalOpen = true"
-                  title="Gerenciar Sincronização PC e Celular"
                 >
                   <span class="status-dot" :class="{ offline: !isBackendOnline }"></span>
                   <span class="status-text">
                     <template v-if="!isBackendOnline">
                       Offline{{ pendingSyncCount > 0 ? ` (${pendingSyncCount} pend.)` : '' }}
-                    </template>
-                    <template v-else-if="syncCode">
-                      Vinculado • {{ syncCode }}
                     </template>
                     <template v-else>
                       Sincronizado
@@ -153,16 +141,6 @@ onMounted(() => {
               </button>
 
               <template v-if="activeMode === 'personal'">
-                <!-- Botão Vincular Celular & PC / Backup -->
-                <button
-                  type="button"
-                  class="top-action-btn sync-btn"
-                  :class="{ active: isSyncModalOpen }"
-                  title="Vincular Celular & PC / Backup"
-                  @click="isSyncModalOpen = true"
-                >
-                  <Link2 :size="17" :stroke-width="2.2" />
-                </button>
                 <!-- Botão Nota / Lembretes -->
                 <button
                   type="button"
@@ -173,20 +151,6 @@ onMounted(() => {
                 >
                   <StickyNote :size="17" :stroke-width="2.2" />
                   <span v-if="uncompletedCount > 0" class="notes-badge-dot">{{ uncompletedCount }}</span>
-                </button>
-              </template>
-
-              <template v-if="activeMode === 'personal'">
-                <!-- Carteira Mobile -->
-                <button
-                  type="button"
-                  class="top-action-btn wallet-btn"
-                  :class="{ active: isWalletModalOpen, 'has-wallet': connectedWallets.length > 0 }"
-                  title="Carteira do Celular (Google Wallet / Apple Pay)"
-                  @click="isWalletModalOpen = true"
-                >
-                  <Smartphone :size="17" :stroke-width="2.2" />
-                  <span v-if="connectedWallets.length > 0" class="wallet-active-dot"></span>
                 </button>
 
                 <RouterLink
@@ -336,27 +300,11 @@ onMounted(() => {
       />
     </transition>
 
-    <!-- Modal: Carteira do Celular (Google Pay / Apple Pay) -->
-    <transition name="modal-fade">
-      <WalletModal
-        v-if="isWalletModalOpen"
-        @close="isWalletModalOpen = false"
-      />
-    </transition>
-
     <!-- Modal: Notas & Lembretes -->
     <transition name="modal-fade">
       <NotesModal
         v-if="isNotesModalOpen"
         @close="isNotesModalOpen = false"
-      />
-    </transition>
-
-    <!-- Modal: Vincular Celular & PC / Backup -->
-    <transition name="modal-fade">
-      <SyncDevicesModal
-        v-if="isSyncModalOpen"
-        @close="isSyncModalOpen = false"
       />
     </transition>
 
