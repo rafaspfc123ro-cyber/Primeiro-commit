@@ -18,7 +18,7 @@ import { formatCurrency, formatDate } from '../utils/formatters'
 import { useTheme } from '../composables/useTheme'
 import type { Transaction } from '../types/transaction'
 
-const { currentScaleId, currentScale, balanceScales } = useTheme()
+const { currentScale } = useTheme()
 
 defineProps<{
   balance: number
@@ -87,22 +87,6 @@ const emit = defineEmits<{
         <span v-if="!isPrivate && totalInvestment > 0" class="investment-deduction-hint">
           Salário ({{ formatCurrency(totalSalary) }}) − Invest. ({{ formatCurrency(totalInvestment) }})
         </span>
-
-        <!-- Barra de Escala Condicional por Sobra (Conta) -->
-        <div class="balance-scale-bar-wrap" :title="`Escala atual: ${currentScale.name} (${currentScale.rangeLabel})`">
-          <div class="balance-scale-segments">
-            <span
-              v-for="scale in balanceScales"
-              :key="scale.id"
-              class="scale-segment"
-              :class="{ active: currentScaleId === scale.id }"
-              :style="{ backgroundColor: scale.color }"
-            ></span>
-          </div>
-          <span class="scale-tier-label">
-            {{ currentScale.name }} • {{ currentScale.rangeLabel }}
-          </span>
-        </div>
       </div>
 
       <!-- Bloco 1: Gasto no orçamento, Investimento e Gasto Geral -->

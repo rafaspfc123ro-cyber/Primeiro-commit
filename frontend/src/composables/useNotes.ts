@@ -1,4 +1,5 @@
 import { ref, computed } from 'vue'
+import { getActiveUserStorageScope, isPrimaryRegisteredUser } from './useAuth'
 
 export interface FinancialNote {
   id: string
@@ -16,9 +17,18 @@ const isNotesModalOpen = ref(false)
 let isInitialized = false
 let syncTimer: ReturnType<typeof setInterval> | null = null
 
+function scopedNotesKey(): string {
+  const scope = getActiveUserStorageScope()
+  if (scope === 'user-primary' || scope === 'default') {
+    return STORAGE_NOTES_KEY
+  }
+  return `${STORAGE_NOTES_KEY}_${scope}`
+}
+
 function loadLocalNotes() {
+  notes.value = []
   try {
-    const raw = localStorage.getItem(STORAGE_NOTES_KEY)
+    const raw = localStorage.getItem(scopedNotesKey())
     if (raw) {
       notes.value = JSON.parse(raw)
     }
@@ -29,13 +39,21 @@ function loadLocalNotes() {
 
 function saveLocalNotes() {
   try {
-    localStorage.setItem(STORAGE_NOTES_KEY, JSON.stringify(notes.value))
+    localStorage.setItem(scopedNotesKey(), JSON.stringify(notes.value))
   } catch (e) {
     // ignore
   }
 }
 
+function reloadNotesForActiveUser() {
+  loadLocalNotes()
+  if (isPrimaryRegisteredUser()) {
+    fetchNotesFromApi()
+  }
+}
+
 async function fetchNotesFromApi() {
+  if (!isPrimaryRegisteredUser()) return
   try {
     const res = await fetch(API_NOTES)
     if (!res.ok) throw new Error('API notas indisponível')
@@ -168,6 +186,7 @@ export function useNotes() {
     isNotesModalOpen,
     uncompletedCount,
     fetchNotes: fetchNotesFromApi,
+    reloadNotesForActiveUser,
     addNote,
     toggleNote,
     removeNote,

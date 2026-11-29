@@ -189,7 +189,7 @@ export const BALANCE_SCALES: BalanceScaleOption[] = [
 
 const STORAGE_THEME_MODE_KEY = 'financontrol_theme_mode'
 
-const currentMode = ref<ThemeMode>('dark')
+const currentMode = ref<ThemeMode>('light')
 const currentScaleId = ref<BalanceScaleId>('warning')
 const isThemeModalOpen = ref(false)
 
@@ -208,8 +208,9 @@ const currentScale = computed<BalanceScaleOption>(() => {
 function applyThemeVariables() {
   if (typeof document === 'undefined') return
   const root = document.documentElement
+  const isDark = currentMode.value === 'dark' || currentMode.value === 'amoled'
 
-  root.setAttribute('data-theme', currentMode.value)
+  root.setAttribute('data-theme', isDark ? 'dark' : 'light')
   root.setAttribute('data-scale', currentScaleId.value)
 
   const scale = currentScale.value
@@ -221,74 +222,48 @@ function applyThemeVariables() {
   root.style.setProperty('--primary-glow', scale.glow)
   root.style.setProperty('--primary-subtle', scale.subtle)
   root.style.setProperty('--primary-border', scale.border)
-  root.style.setProperty('--card-border', scale.cardBorder)
   root.style.setProperty('--border-highlight', scale.border)
   root.style.setProperty('--card-glow-bg', `radial-gradient(circle, ${scale.glow} 0%, transparent 70%)`)
 
-  let cardTint = scale.cardTintDark
-  let surfaceTint = scale.surfaceTintDark
-  if (currentMode.value === 'amoled') {
-    cardTint = scale.cardTintAmoled
-    surfaceTint = scale.surfaceTintAmoled
-  } else if (currentMode.value === 'light') {
-    cardTint = scale.cardTintLight
-    surfaceTint = scale.surfaceTintLight
-  }
-
-  root.style.setProperty('--account-card-bg', cardTint)
-  root.style.setProperty('--card-tinted-bg', surfaceTint)
-
   const themeMeta = document.querySelector('meta[name="theme-color"]')
-  let metaColor = scale.appBgDark
 
-  if (currentMode.value === 'light') {
-    metaColor = scale.appBgLight
-    root.style.setProperty('--bg-app-shell', scale.shellBgLight)
-    root.style.setProperty('--bg-app', scale.appBgLight)
-    root.style.setProperty('--bg-surface', '#ffffff')
-    root.style.setProperty('--bg-modal', '#ffffff')
-    root.style.setProperty('--bg-surface-elevated', scale.elevatedLight)
-    root.style.setProperty('--bg-surface-glass', scale.glassLight)
-    root.style.setProperty('--bg-row-subtle', 'rgba(15, 23, 42, 0.03)')
-    root.style.setProperty('--text-primary', '#0f172a')
-    root.style.setProperty('--text-secondary', '#475569')
-    root.style.setProperty('--text-muted', '#64748b')
-    root.style.setProperty('--border-subtle', 'rgba(15, 23, 42, 0.08)')
-    root.style.setProperty('--card-shadow', `0 6px 20px -2px rgba(15, 23, 42, 0.08), 0 0 0 1px ${scale.cardBorder}`)
-    root.style.setProperty('--date-scheme', 'light')
-  } else if (currentMode.value === 'amoled') {
-    metaColor = '#000000'
-    root.style.setProperty('--bg-app-shell', '#000000')
-    root.style.setProperty('--bg-app', '#000000')
-    root.style.setProperty('--bg-surface', '#09090b')
-    root.style.setProperty('--bg-modal', '#08080b')
-    root.style.setProperty('--bg-surface-elevated', scale.elevatedAmoled)
-    root.style.setProperty('--bg-surface-glass', scale.glassAmoled)
-    root.style.setProperty('--bg-row-subtle', 'rgba(255, 255, 255, 0.03)')
-    root.style.setProperty('--text-primary', '#ffffff')
-    root.style.setProperty('--text-secondary', '#a1a1aa')
-    root.style.setProperty('--text-muted', '#71717a')
-    root.style.setProperty('--border-subtle', 'rgba(255, 255, 255, 0.1)')
-    root.style.setProperty('--card-shadow', `0 10px 30px rgba(0, 0, 0, 0.85)`)
-    root.style.setProperty('--date-scheme', 'dark')
-  } else {
-    root.style.setProperty('--bg-app-shell', scale.shellBgDark)
-    root.style.setProperty('--bg-app', scale.appBgDark)
-    root.style.setProperty('--bg-surface', scale.appBgDark)
-    root.style.setProperty('--bg-modal', scale.appBgDark)
-    root.style.setProperty('--bg-surface-elevated', scale.elevatedDark)
-    root.style.setProperty('--bg-surface-glass', scale.glassDark)
-    root.style.setProperty('--bg-row-subtle', 'rgba(255, 255, 255, 0.03)')
+  if (isDark) {
+    root.style.setProperty('--account-card-bg', scale.cardTintDark)
+    root.style.setProperty('--card-tinted-bg', '#121221')
+    root.style.setProperty('--card-border', 'rgba(255, 255, 255, 0.1)')
+    root.style.setProperty('--bg-app-shell', '#05050b')
+    root.style.setProperty('--bg-app', '#0b0a18')
+    root.style.setProperty('--bg-surface', '#121221')
+    root.style.setProperty('--bg-modal', '#121221')
+    root.style.setProperty('--bg-surface-elevated', '#1c1b30')
+    root.style.setProperty('--bg-surface-glass', 'rgba(15, 14, 28, 0.92)')
+    root.style.setProperty('--bg-row-subtle', 'rgba(255, 255, 255, 0.04)')
     root.style.setProperty('--text-primary', '#f8fafc')
     root.style.setProperty('--text-secondary', '#94a3b8')
     root.style.setProperty('--text-muted', '#64748b')
     root.style.setProperty('--border-subtle', 'rgba(255, 255, 255, 0.08)')
     root.style.setProperty('--card-shadow', '0 14px 36px -4px rgba(0, 0, 0, 0.55)')
     root.style.setProperty('--date-scheme', 'dark')
-  }
-
-  if (themeMeta) {
-    themeMeta.setAttribute('content', metaColor)
+    if (themeMeta) themeMeta.setAttribute('content', '#0b0a18')
+  } else {
+    // Modo claro: app branco e apenas os cards dos valores recebem cor
+    root.style.setProperty('--account-card-bg', scale.cardTintLight)
+    root.style.setProperty('--card-tinted-bg', '#ffffff')
+    root.style.setProperty('--card-border', 'rgba(15, 23, 42, 0.09)')
+    root.style.setProperty('--bg-app-shell', '#f1f5f9')
+    root.style.setProperty('--bg-app', '#ffffff')
+    root.style.setProperty('--bg-surface', '#ffffff')
+    root.style.setProperty('--bg-modal', '#ffffff')
+    root.style.setProperty('--bg-surface-elevated', '#f8fafc')
+    root.style.setProperty('--bg-surface-glass', 'rgba(255, 255, 255, 0.94)')
+    root.style.setProperty('--bg-row-subtle', 'rgba(15, 23, 42, 0.03)')
+    root.style.setProperty('--text-primary', '#0f172a')
+    root.style.setProperty('--text-secondary', '#475569')
+    root.style.setProperty('--text-muted', '#64748b')
+    root.style.setProperty('--border-subtle', 'rgba(15, 23, 42, 0.08)')
+    root.style.setProperty('--card-shadow', '0 6px 20px -2px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(15, 23, 42, 0.06)')
+    root.style.setProperty('--date-scheme', 'light')
+    if (themeMeta) themeMeta.setAttribute('content', '#ffffff')
   }
 }
 

@@ -9,6 +9,7 @@ import type {
 } from '../types/transaction'
 import { CATEGORIES, type CategoryInfo } from '../constants/categories'
 import { formatMonthYear, formatShortMonth } from '../utils/formatters'
+import { getActiveUserStorageScope, isPrimaryRegisteredUser } from './useAuth'
 
 const API_TRANSACTIONS = '/api/transactions'
 const API_BUDGETS = '/api/budgets'
@@ -76,40 +77,64 @@ function closeTransactionModal() {
   isAddModalOpen.value = false
 }
 
+function scopedKey(baseKey: string): string {
+  const scope = getActiveUserStorageScope()
+  if (scope === 'user-primary' || scope === 'default') {
+    return baseKey
+  }
+  return `${baseKey}_${scope}`
+}
+
 function loadLocalCache() {
+  transactions.value = []
+  budgets.value = {}
+  dynamicCategories.value = [...CATEGORIES]
+  connectedWallets.value = []
+  pendingSyncQueue.value = []
+
   try {
-    const cachedTrans = localStorage.getItem(STORAGE_TRANSACTIONS_KEY)
+    const cachedTrans = localStorage.getItem(scopedKey(STORAGE_TRANSACTIONS_KEY))
     if (cachedTrans) {
       transactions.value = JSON.parse(cachedTrans)
     }
-    const cachedBudgets = localStorage.getItem(STORAGE_BUDGETS_KEY)
+    const cachedBudgets = localStorage.getItem(scopedKey(STORAGE_BUDGETS_KEY))
     if (cachedBudgets) {
       budgets.value = JSON.parse(cachedBudgets)
     }
-    const cachedCats = localStorage.getItem(STORAGE_CATEGORIES_KEY)
+    const cachedCats = localStorage.getItem(scopedKey(STORAGE_CATEGORIES_KEY))
     if (cachedCats) {
       dynamicCategories.value = JSON.parse(cachedCats)
     }
-    const cachedWallets = localStorage.getItem(STORAGE_WALLET_KEY)
+    const cachedWallets = localStorage.getItem(scopedKey(STORAGE_WALLET_KEY))
     if (cachedWallets) {
       connectedWallets.value = JSON.parse(cachedWallets)
     }
-    const cachedQueue = localStorage.getItem(STORAGE_PENDING_SYNC_KEY)
+    const cachedQueue = localStorage.getItem(scopedKey(STORAGE_PENDING_SYNC_KEY))
     if (cachedQueue) {
       pendingSyncQueue.value = JSON.parse(cachedQueue)
     }
   } catch (e) {
     // Ignore localStorage issues
   }
+
+  if (Object.keys(budgets.value).length === 0) {
+    const map: Record<string, number> = {}
+    dynamicCategories.value
+      .filter((c) => c.defaultType === 'despesa')
+      .forEach((c) => {
+        map[c.label] = c.defaultBudget
+      })
+    budgets.value = map
+  }
 }
 
 function saveLocalCache() {
   try {
-    localStorage.setItem(STORAGE_TRANSACTIONS_KEY, JSON.stringify(transactions.value))
-    localStorage.setItem(STORAGE_BUDGETS_KEY, JSON.stringify(budgets.value))
-    localStorage.setItem(STORAGE_CATEGORIES_KEY, JSON.stringify(dynamicCategories.value))
-    localStorage.setItem(STORAGE_WALLET_KEY, JSON.stringify(connectedWallets.value))
-    localStorage.setItem(STORAGE_PENDING_SYNC_KEY, JSON.stringify(pendingSyncQueue.value))
+    localStorage.setItem(scopedKey(STORAGE_TRANSACTIONS_KEY), JSON.stringify(transactions.value))
+    localStorage.setItem(scopedKey(STORAGE_BUDGETS_KEY), JSON.stringify(budgets.value))
+    localStorage.setItem(scopedKey(STORAGE_CATEGORIES_KEY), JSON.stringify(dynamicCategories.value))
+    localStorage.setItem(scopedKey(STORAGE_WALLET_KEY), JSON.stringify(connectedWallets.value))
+    localStorage.setItem(scopedKey(STORAGE_PENDING_SYNC_KEY), JSON.stringify(pendingSyncQueue.value))
   } catch (e) {
     // Ignore localStorage issues
   }
@@ -175,6 +200,7 @@ async function flushPendingSync() {
 }
 
 async function fetchTransactions() {
+  if (!isPrimaryRegisteredUser()) return
   try {
     await flushPendingSync()
     const res = await fetch(API_TRANSACTIONS)
@@ -196,6 +222,7 @@ async function fetchTransactions() {
 }
 
 async function fetchCategories() {
+  if (!isPrimaryRegisteredUser()) return
   try {
     const res = await fetch(API_CATEGORIES)
     if (!res.ok) throw new Error(`Erro: ${res.statusText}`)
@@ -210,6 +237,7 @@ async function fetchCategories() {
 }
 
 async function fetchWallets() {
+  if (!isPrimaryRegisteredUser()) return
   try {
     const res = await fetch(API_WALLET)
     if (!res.ok) throw new Error(`Erro: ${res.statusText}`)
@@ -224,6 +252,7 @@ async function fetchWallets() {
 }
 
 async function fetchBudgets() {
+  if (!isPrimaryRegisteredUser()) return
   try {
     const res = await fetch(API_BUDGETS)
     if (!res.ok) throw new Error(`Erro ao buscar orçamentos: ${res.statusText}`)
@@ -259,12 +288,23 @@ async function fetchBudgets() {
 let autoSyncTimer: ReturnType<typeof setInterval> | null = null
 
 async function refreshAllData() {
+  if (!isPrimaryRegisteredUser()) {
+    loadLocalCache()
+    return
+  }
   await Promise.all([
     fetchCategories(),
     fetchTransactions(),
     fetchBudgets(),
     fetchWallets(),
   ])
+}
+
+function reloadForActiveUser() {
+  loadLocalCache()
+  if (isPrimaryRegisteredUser()) {
+    refreshAllData()
+  }
 }
 
 function setupAutoSync() {
@@ -984,6 +1024,7 @@ export function useTransactions() {
     fetchCategories,
     fetchWallets,
     refreshAllData,
+    reloadForActiveUser,
     addCategoryAndBudget,
     updateCategoryAndBudget,
     deleteCategoryAndBudget,

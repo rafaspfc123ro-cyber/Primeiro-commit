@@ -1,0 +1,146 @@
+import { ref, computed } from 'vue'
+
+export type JointEntryKind = 'deposit' | 'withdraw'
+export type JointBucketTarget = 'free' | 'locked'
+
+export interface JointInvestmentEntry {
+  id: string
+  kind?: JointEntryKind
+  withdrawTarget?: JointBucketTarget
+  amount: number
+  freeAmount: number // +30% na entrada, -valor na saída do Saldo Livre
+  lockedAmount: number // +70% na entrada, -valor na saída do Saldo Não Mexer
+  description: string
+  date: string
+  createdAt: string
+}
+
+const JOINT_STORAGE_KEY = 'financontrol_joint_account_v1'
+
+const entries = ref<JointInvestmentEntry[]>(loadEntries())
+const isJointModalOpen = ref(false)
+
+function loadEntries(): JointInvestmentEntry[] {
+  try {
+    const raw = localStorage.getItem(JOINT_STORAGE_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+function saveEntries(list: JointInvestmentEntry[]) {
+  try {
+    localStorage.setItem(JOINT_STORAGE_KEY, JSON.stringify(list))
+  } catch {
+    // ignore storage errors
+  }
+}
+
+/**
+ * Arredonda para 2 casas decimais evitando imprecisão de ponto flutuante
+ * e garante que freeAmount + lockedAmount === amount.
+ */
+export function splitJointAmount(total: number): { freeAmount: number; lockedAmount: number } {
+  const safeTotal = Number.isFinite(total) && total > 0 ? Math.round(total * 100) / 100 : 0
+  const freeAmount = Math.round(safeTotal * 0.3 * 100) / 100
+  const lockedAmount = Math.round((safeTotal - freeAmount) * 100) / 100
+  return { freeAmount, lockedAmount }
+}
+
+export function useJointAccount() {
+  const freeBalance = computed(() =>
+    Math.round(entries.value.reduce((acc, item) => acc + item.freeAmount, 0) * 100) / 100
+  )
+
+  const lockedBalance = computed(() =>
+    Math.round(entries.value.reduce((acc, item) => acc + item.lockedAmount, 0) * 100) / 100
+  )
+
+  const totalGeneral = computed(
+    () => Math.round((freeBalance.value + lockedBalance.value) * 100) / 100
+  )
+
+  function addInvestment(amount: number, description: string, date: string) {
+    const { freeAmount, lockedAmount } = splitJointAmount(amount)
+    if (freeAmount + lockedAmount <= 0) return
+
+    const entry: JointInvestmentEntry = {
+      id: `joint-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      kind: 'deposit',
+      amount: Math.round(amount * 100) / 100,
+      freeAmount,
+      lockedAmount,
+      description: description.trim() || 'Aporte Conta Conjunta',
+      date: date || new Date().toISOString().slice(0, 10),
+      createdAt: new Date().toISOString(),
+    }
+
+    entries.value = [entry, ...entries.value]
+    saveEntries(entries.value)
+  }
+
+  function withdrawFromJoint(
+    amount: number,
+    target: JointBucketTarget,
+    description: string,
+    date: string
+  ): { ok: boolean; error?: string } {
+    const cleanAmount = Number.isFinite(amount) && amount > 0 ? Math.round(amount * 100) / 100 : 0
+    if (cleanAmount <= 0) {
+      return { ok: false, error: 'Informe um valor maior que zero.' }
+    }
+
+    const available = target === 'free' ? freeBalance.value : lockedBalance.value
+    if (cleanAmount > available) {
+      const label = target === 'free' ? 'Saldo Livre' : 'Saldo Não Mexer'
+      return { ok: false, error: `Valor excede o disponível no ${label}.` }
+    }
+
+    const entry: JointInvestmentEntry = {
+      id: `joint-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      kind: 'withdraw',
+      withdrawTarget: target,
+      amount: cleanAmount,
+      freeAmount: target === 'free' ? -cleanAmount : 0,
+      lockedAmount: target === 'locked' ? -cleanAmount : 0,
+      description:
+        description.trim() ||
+        (target === 'free' ? 'Saída do Saldo Livre' : 'Saída do Saldo Não Mexer'),
+      date: date || new Date().toISOString().slice(0, 10),
+      createdAt: new Date().toISOString(),
+    }
+
+    entries.value = [entry, ...entries.value]
+    saveEntries(entries.value)
+    return { ok: true }
+  }
+
+  function removeInvestment(id: string) {
+    entries.value = entries.value.filter((item) => item.id !== id)
+    saveEntries(entries.value)
+  }
+
+  function openJointModal() {
+    isJointModalOpen.value = true
+  }
+
+  function closeJointModal() {
+    isJointModalOpen.value = false
+  }
+
+  return {
+    entries,
+    freeBalance,
+    lockedBalance,
+    totalGeneral,
+    isJointModalOpen,
+    addInvestment,
+    withdrawFromJoint,
+    removeInvestment,
+    openJointModal,
+    closeJointModal,
+  }
+}
